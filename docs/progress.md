@@ -8,5 +8,6 @@
 - 26 automated tests (parsing, incremental index, search, read safety, facts, graph, writes with commit, logs, MCP tool list and call).
 - Measured bge-m3 on 4 CPU threads to match the home server: ~1.9 GB RAM, ~0.5 s/chunk, ~0.1 s/query (see `decisions.md`).
 - Indexed the personal vault and checked searches in Portuguese; registered the server in Claude Code (user scope) as `second-brain`.
+- Published at `github.com/thiagofmiranda/second-brain-infra` (public, MIT) and added as a submodule of `second-brain`.
 
 **Next step**: phase 3 (docker-compose on the home server, with a memory limit for brain-core).
