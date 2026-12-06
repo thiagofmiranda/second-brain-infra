@@ -1,11 +1,15 @@
 # Progress: second-brain-infra
 
-## 2026-12-06: home server deploy (phase 3, in progress)
+## 2026-12-06: home server deploy (phase 3)
 
 - `brain-core serve`: MCP over Streamable HTTP, DNS rebinding protection (localhost plus `SECOND_BRAIN_ALLOWED_HOSTS`), indexes the vault and loads the model before accepting calls. Version 0.2.0.
 - `brain-core/Dockerfile` (python 3.12 slim, uv, CPU torch, git, git-crypt, ssh) and `vault-sync` script.
 - `deploy/docker-compose.yml`: brain-core (localhost port, memory/CPU caps), vault-sync (git commit/pull/push), backup (restic into a dedicated folder).
 - 27 tests passing.
+- v0.2.1: passwd entry for uid 1000 in the image (ssh refuses unknown uids). v0.2.2: the backup service runs plain restic when given arguments.
+- Deployed on the home server (instance config in a private repo): search over an SSH tunnel ~10 s cold (model load), ~0.2 s warm; capture/checkpoint commit on the server and vault-sync pushes them; restic restore test matched the vault.
+
+**Next step**: phase 4 (Cloudflare Tunnel, Access, Worker brain-mcp). Add the tunnel hostname to `SECOND_BRAIN_ALLOWED_HOSTS`.
 
 ## 2026-12-06: brain-core local (phase 2)
 
