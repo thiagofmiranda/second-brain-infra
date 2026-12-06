@@ -15,7 +15,9 @@ FROM python:3.12-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git git-crypt openssh-client ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && git config --system safe.directory '*'
+    && git config --system safe.directory '*'     && useradd --uid 1000 --create-home --home-dir /home/brain brain
+# ssh refuses to run for a uid with no passwd entry; uid 1000 is the usual
+# first user on the host. For another PUID, rebuild with a matching user.
 COPY --from=build /app /app
 COPY docker/vault-sync.sh /usr/local/bin/vault-sync
 RUN chmod 755 /usr/local/bin/vault-sync

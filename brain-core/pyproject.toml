@@ -1,6 +1,6 @@
 [project]
 name = "brain-core"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local index, hybrid search, link graph and MCP server for an Obsidian second brain"
 readme = "README.md"
 license = "MIT"
