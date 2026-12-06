@@ -1,0 +1,12 @@
+# Secret scanning before every commit.
+# Requires gitleaks installed on the system (https://github.com/gitleaks/gitleaks).
+# Enable in the repository: pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (secrets)
+        entry: gitleaks git --pre-commit --staged --redact --verbose
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]

@@ -1,0 +1,12 @@
+# Progress: second-brain-infra
+
+## 2026-12-06: brain-core local (phase 2)
+
+- Repository structure (`brain-core/`, `deploy/`, `worker/`, `galaxy/`, `docs/`), MIT license, gitleaks pre-commit, `.env.example`.
+- `brain-core` (Python, uv): incremental indexer with chunking by headings; SQLite FTS5 + sqlite-vec; bge-m3 on CPU; hybrid search with RRF and a minimum similarity for vector hits; link graph (networkx, Louvain, PageRank), semantic suggestions and `graph.json` export; `## Facts` parser and table; reading restricted to Markdown inside the vault, with untrusted notes flagged; `capture` and `checkpoint` writing and committing only their own file; JSON log per tool call.
+- MCP server on stdio (MCP Python SDK 2.x, `MCPServer`) with the six tools, compact JSON answers, `--read-only` mode.
+- 26 automated tests (parsing, incremental index, search, read safety, facts, graph, writes with commit, logs, MCP tool list and call).
+- Measured bge-m3 on 4 CPU threads to match the home server: ~1.9 GB RAM, ~0.5 s/chunk, ~0.1 s/query (see `decisions.md`).
+- Indexed the personal vault and checked searches in Portuguese; registered the server in Claude Code (user scope) as `second-brain`.
+
+**Next step**: phase 3 (docker-compose on the home server, with a memory limit for brain-core).

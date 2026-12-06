@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Indexes and generated data (contain note text)
+*.db
+*.db-wal
+*.db-shm
+graph.json
+logs/
+
+# Secrets and keys
+.env
+*.key
+*.pem
+wrangler.toml
+.dev.vars
+
+# Node
+node_modules/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
