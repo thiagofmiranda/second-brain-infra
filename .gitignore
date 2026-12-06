@@ -24,6 +24,7 @@ wrangler.toml
 
 # Node
 node_modules/
+.wrangler/
 
 # OS / editors
 .DS_Store

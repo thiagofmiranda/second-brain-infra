@@ -2,6 +2,35 @@
 
 Short records of choices and why, newest first.
 
+## 2026-12-06: the Worker runs its own OAuth, Access is the identity provider
+
+The plan put Cloudflare Access "Managed OAuth" in front of the MCP hostname. The
+Claude app's connectors (web, desktop, mobile) fail against it while Claude Code
+works (claude-ai-mcp issue 410, closed without a fix, new reports in 2026-12).
+The Worker is the OAuth server instead (`@cloudflare/workers-oauth-provider`) and
+sends the login to an Access for SaaS (OIDC) app, as Cloudflare's own
+`remote-mcp-cf-access` demo does. Access still decides who gets in. Costs one KV
+namespace (free). Status: proposed, waiting for Thiago's go.
+
+## 2026-12-06: brain-core gets a small JSON API behind an Access JWT check
+
+The Worker calls `/api/<tool>` instead of speaking MCP to home: simpler, and the
+Worker owns the MCP session. brain-core checks the Access JWT itself (signature,
+audience, issuer, expiry, service token id), on top of cloudflared's check, so one
+wrong setting in the dashboard does not open the vault. `/api` is off unless
+Access is configured, and `/mcp` refuses anything that came through Cloudflare.
+
+## 2026-12-06: the Worker pulls the D1 mirror, home holds no Cloudflare API token
+
+A cron in the Worker (every 10 min) reads changed notes from `/api/mirror` and
+delivers queued captures. The plan had brain-core push to D1 with an API token;
+pulling keeps that token off the server. Cost: the mirror can be up to ~10
+minutes old.
+
+## 2026-12-06: English hostname `brain-api.<domain>`
+
+Instead of `api-interno` from the plan (names in English).
+
 ## 2026-12-06: git instead of Syncthing for the vault
 
 Syncing a working tree that has a `.git` folder with Syncthing can corrupt the

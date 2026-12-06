@@ -70,12 +70,13 @@ def allowed_hosts() -> list[str]:
     return hosts
 
 
-def serve_http(brain: Brain, host: str, port: int, read_only: bool = False) -> None:
-    """Long-running MCP server over Streamable HTTP at /mcp.
-
-    No authentication here: bind it to localhost (or a private Docker network)
-    and put an authenticating proxy in front (Cloudflare Access in phase 4)."""
+def http_app(brain: Brain, read_only: bool = False, verifier=None):
+    """ASGI app: MCP at /mcp (local only) and the Worker's JSON API at /api
+    (only with a valid Cloudflare Access token). See access.py for the rules."""
     from mcp.server.transport_security import TransportSecuritySettings
+
+    from .access import AccessGate
+    from .api import routes
 
     hosts = allowed_hosts()
     security = TransportSecuritySettings(
@@ -83,9 +84,25 @@ def serve_http(brain: Brain, host: str, port: int, read_only: bool = False) -> N
         allowed_hosts=hosts,
         allowed_origins=[f"http://{h}" for h in hosts] + [f"https://{h}" for h in hosts],
     )
+    server = build_server(brain, read_only=read_only)
+    for route in routes(brain, read_only=read_only):
+        server.custom_route(route.path, methods=sorted(route.methods - {"HEAD"}))(route.endpoint)
+    app = server.streamable_http_app(transport_security=security)
+    return AccessGate(app, verifier)
+
+
+def serve_http(brain: Brain, host: str, port: int, read_only: bool = False) -> None:
+    """Long-running HTTP server. /mcp has no authentication of its own: it is
+    reached over an SSH tunnel and refuses anything that came through Cloudflare.
+    /api is on only when Cloudflare Access is configured (SECOND_BRAIN_ACCESS_*)."""
+    import uvicorn
+
+    from .access import verifier_from_env
+
+    verifier = verifier_from_env()
+    print(f"brain-core: /api {'on (Cloudflare Access)' if verifier else 'off'}", file=sys.stderr)
     # Load the model and catch up with the vault before accepting calls.
     print(f"brain-core: indexing {brain.settings.vault}...", file=sys.stderr)
     print(f"brain-core: {brain.sync(force=True)}", file=sys.stderr)
-    build_server(brain, read_only=read_only).run(
-        "streamable-http", host=host, port=port, transport_security=security
-    )
+    app = http_app(brain, read_only=read_only, verifier=verifier)
+    uvicorn.run(app, host=host, port=port, log_level="info", proxy_headers=False)

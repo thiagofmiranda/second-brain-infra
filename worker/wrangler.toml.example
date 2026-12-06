@@ -1,0 +1,38 @@
+# Copy to wrangler.toml (git-ignored here; keep the real one in your private
+# instance repo). IDs and your domain go here, secrets never do:
+#   wrangler secret put HOME_CLIENT_ID        (Access service token for brain-api)
+#   wrangler secret put HOME_CLIENT_SECRET
+#   wrangler secret put ACCESS_CLIENT_ID      (Access for SaaS OIDC app)
+#   wrangler secret put ACCESS_CLIENT_SECRET
+#   wrangler secret put ACCESS_ISSUER         (https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client id>)
+#   wrangler secret put COOKIE_SECRET         (openssl rand -base64 32)
+name = "brain-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+routes = [{ pattern = "mcp.example.com", custom_domain = true }]
+
+[vars]
+HOME_URL = "https://brain-api.example.com"
+MCP_RESOURCE = "https://mcp.example.com/mcp"
+ALLOWED_EMAILS = "you@example.com"
+# Claude app (web, desktop, mobile) and Claude Code (random local port)
+ALLOWED_REDIRECTS = "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback,http://localhost:*/callback,http://127.0.0.1:*/callback"
+HOME_TIMEOUT_MS = "3000"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "<kv namespace id>"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "brain-mirror"
+database_id = "<d1 database id>"
+
+# Deliver queued captures and refresh the mirror every 10 minutes.
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true

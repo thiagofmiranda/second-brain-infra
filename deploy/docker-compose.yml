@@ -1,7 +1,9 @@
 # Home server stack. Values come from a .env next to this file (see .env.example);
 # a private instance repo can add a docker-compose.override.yml.
 #
-#   brain-core   MCP server over Streamable HTTP at http://127.0.0.1:${BRAIN_PORT}/mcp
+#   brain-core   MCP server over Streamable HTTP at http://127.0.0.1:${BRAIN_PORT}/mcp,
+#                plus /api for the Cloudflare Worker (only with an Access JWT)
+#   cloudflared  Cloudflare Tunnel (profile "tunnel"), reaches brain-core on the compose network
 #   vault-sync   commit, pull --rebase and push the vault clone every few minutes
 #   backup       restic, encrypted, into a dedicated folder (only that folder is mounted)
 name: second-brain
@@ -21,6 +23,10 @@ services:
     environment:
       SECOND_BRAIN_EMBEDDER: ${SECOND_BRAIN_EMBEDDER:-bge-m3}
       SECOND_BRAIN_ALLOWED_HOSTS: ${SECOND_BRAIN_ALLOWED_HOSTS:-}
+      # Cloudflare Access (phase 4): turns on /api for the Worker. Empty = /api off.
+      SECOND_BRAIN_ACCESS_TEAM_DOMAIN: ${SECOND_BRAIN_ACCESS_TEAM_DOMAIN:-}
+      SECOND_BRAIN_ACCESS_AUD: ${SECOND_BRAIN_ACCESS_AUD:-}
+      SECOND_BRAIN_ACCESS_CLIENT_ID: ${SECOND_BRAIN_ACCESS_CLIENT_ID:-}
       # Fewer threads leave CPU for everything else on the box.
       OMP_NUM_THREADS: ${BRAIN_THREADS:-4}
       MKL_NUM_THREADS: ${BRAIN_THREADS:-4}
@@ -52,6 +58,22 @@ services:
       - ${VAULT_DIR:?set VAULT_DIR}:/vault
       - ${KEYS_DIR:?set KEYS_DIR}:/keys:ro
     mem_limit: 256m
+
+  # Cloudflare Tunnel, outbound only (no router port). Off unless the "tunnel"
+  # profile is on (COMPOSE_PROFILES=tunnel). Configure the public hostname in
+  # the Cloudflare dashboard: brain-api.<domain>, path ^/api/, service
+  # http://brain-core:8710, with "Protect with Access" (JWT checked here too).
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.11.0}
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel_token"]
+    volumes:
+      # Only the tunnel token, not the whole keys folder.
+      - ${KEYS_DIR:?set KEYS_DIR}/tunnel_token:/run/secrets/tunnel_token:ro
+    depends_on:
+      - brain-core
+    mem_limit: 128m
 
   backup:
     image: restic/restic:0.18.1

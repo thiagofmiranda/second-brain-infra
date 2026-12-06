@@ -1,6 +1,6 @@
 [project]
 name = "brain-core"
-version = "0.2.2"
+version = "0.3.0"
 description = "Local index, hybrid search, link graph and MCP server for an Obsidian second brain"
 readme = "README.md"
 license = "MIT"
@@ -9,6 +9,7 @@ dependencies = [
     "mcp>=2.3",
     "networkx>=3.3",
     "numpy>=1.26",
+    "pyjwt[crypto]>=2.9",
     "sqlite-vec>=0.1.6",
 ]
 

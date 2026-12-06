@@ -1,5 +1,25 @@
 # Progress: second-brain-infra
 
+## 2026-12-06: Cloudflare code (phase 4, local only, not pushed)
+
+- brain-core 0.3.0: `/api` JSON API for the Worker (six tools, `/api/mirror` pages of
+  changed notes, `/api/paths`, `/api/health`) behind a Cloudflare Access JWT check
+  (`access.py`); `/api` off without Access settings; `/mcp` refuses requests that came
+  through Cloudflare. 42 tests passing.
+- `worker/`: brain-mcp (TypeScript). OAuth by workers-oauth-provider with login through
+  an Access for SaaS (OIDC) app, redirect URI allowlist, e-mail allowlist; tools call
+  home with a service token, D1 fallback (FTS5 search, read, capture queue); cron
+  delivers the queue and refreshes the mirror. `schema.sql`, `wrangler.toml.example`,
+  unit tests for the login and query helpers (10 passing), type-check clean, bundle
+  272 KiB gzip (`wrangler deploy --dry-run`). `.npmrc` with legacy-peer-deps (agents has
+  many optional peers; npm's resolver crashed on them).
+- `deploy/`: `cloudflared` service under the `tunnel` profile, Access env vars for brain-core.
+- Changes to the plan in `decisions.md` (Worker OAuth instead of Access Managed OAuth,
+  Worker pulls the mirror, `brain-api` hostname).
+
+**Next step**: Thiago's go on the auth design and the login provider; then npm install,
+type-check and tests; create the Cloudflare resources; deploy home and Worker; connector.
+
 ## 2026-12-06: home server deploy (phase 3)
 
 - `brain-core serve`: MCP over Streamable HTTP, DNS rebinding protection (localhost plus `SECOND_BRAIN_ALLOWED_HOSTS`), indexes the vault and loads the model before accepting calls. Version 0.2.0.
