@@ -1,5 +1,12 @@
 # Progress: second-brain-infra
 
+## 2026-12-06: home server deploy (phase 3, in progress)
+
+- `brain-core serve`: MCP over Streamable HTTP, DNS rebinding protection (localhost plus `SECOND_BRAIN_ALLOWED_HOSTS`), indexes the vault and loads the model before accepting calls. Version 0.2.0.
+- `brain-core/Dockerfile` (python 3.12 slim, uv, CPU torch, git, git-crypt, ssh) and `vault-sync` script.
+- `deploy/docker-compose.yml`: brain-core (localhost port, memory/CPU caps), vault-sync (git commit/pull/push), backup (restic into a dedicated folder).
+- 27 tests passing.
+
 ## 2026-12-06: brain-core local (phase 2)
 
 - Repository structure (`brain-core/`, `deploy/`, `worker/`, `galaxy/`, `docs/`), MIT license, gitleaks pre-commit, `.env.example`.

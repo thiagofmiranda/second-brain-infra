@@ -4,6 +4,8 @@ every connector loads them into every conversation."""
 from __future__ import annotations
 
 import json
+import os
+import sys
 
 from mcp.server.mcpserver import MCPServer
 
@@ -56,3 +58,34 @@ def build_server(brain: Brain, read_only: bool = False) -> MCPServer:
             return _compact(brain.checkpoint(project, summary))
 
     return mcp
+
+
+def allowed_hosts() -> list[str]:
+    """Host headers the HTTP server accepts (DNS rebinding protection).
+    Localhost always; add more with SECOND_BRAIN_ALLOWED_HOSTS (comma separated,
+    e.g. the tunnel hostname in phase 4)."""
+    hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+    extra = os.environ.get("SECOND_BRAIN_ALLOWED_HOSTS", "")
+    hosts += [h.strip() for h in extra.split(",") if h.strip()]
+    return hosts
+
+
+def serve_http(brain: Brain, host: str, port: int, read_only: bool = False) -> None:
+    """Long-running MCP server over Streamable HTTP at /mcp.
+
+    No authentication here: bind it to localhost (or a private Docker network)
+    and put an authenticating proxy in front (Cloudflare Access in phase 4)."""
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    hosts = allowed_hosts()
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=hosts,
+        allowed_origins=[f"http://{h}" for h in hosts] + [f"https://{h}" for h in hosts],
+    )
+    # Load the model and catch up with the vault before accepting calls.
+    print(f"brain-core: indexing {brain.settings.vault}...", file=sys.stderr)
+    print(f"brain-core: {brain.sync(force=True)}", file=sys.stderr)
+    build_server(brain, read_only=read_only).run(
+        "streamable-http", host=host, port=port, transport_security=security
+    )

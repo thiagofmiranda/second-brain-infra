@@ -10,8 +10,8 @@ instance repository, and secrets go in local `.env` files.
 
 | Folder | What | Status |
 |---|---|---|
-| `brain-core/` | Python: incremental index, hybrid search (FTS5 + bge-m3 vectors, RRF), link graph, dated facts, MCP server | working (stdio) |
-| `deploy/` | docker-compose for a home server | planned |
+| `brain-core/` | Python: incremental index, hybrid search (FTS5 + bge-m3 vectors, RRF), link graph, dated facts, MCP server | working (stdio and HTTP) |
+| `deploy/` | docker-compose for a home server: brain-core, git sync of the vault, encrypted restic backup | working |
 | `worker/` | Cloudflare Worker exposing the MCP tools remotely, with a D1 fallback | planned |
 | `galaxy/` | 3D "galaxy" view of the note graph (Three.js), reads `graph.json` | planned |
 | `docs/` | [decisions](docs/decisions.md) and [progress](docs/progress.md) | |

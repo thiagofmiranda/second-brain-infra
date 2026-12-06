@@ -220,3 +220,12 @@ def test_mcp_server_lists_and_calls_tools(brain):
         assert "wiki/concepts/sqlite.md" in str(result)
 
     asyncio.run(run())
+
+
+def test_http_allowed_hosts(monkeypatch):
+    from brain_core.server import allowed_hosts
+
+    monkeypatch.setenv("SECOND_BRAIN_ALLOWED_HOSTS", "api.example.test, ")
+    hosts = allowed_hosts()
+    assert "127.0.0.1:*" in hosts and "localhost:*" in hosts
+    assert hosts[-1] == "api.example.test"

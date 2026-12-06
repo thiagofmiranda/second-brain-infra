@@ -45,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("graph", help="export graph.json")
     p = sub.add_parser("mcp", help="run the MCP server on stdio")
     p.add_argument("--read-only", action="store_true", help="no capture or checkpoint tools")
+    p = sub.add_parser("serve", help="run the MCP server over Streamable HTTP (long running)")
+    p.add_argument("--host", default="127.0.0.1", help="bind address (0.0.0.0 inside a container)")
+    p.add_argument("--port", type=int, default=8710)
+    p.add_argument("--read-only", action="store_true", help="no capture or checkpoint tools")
     sub.add_parser("status", help="settings and index size")
 
     args = ap.parse_args(argv)
@@ -66,6 +70,11 @@ def main(argv: list[str] | None = None) -> int:
         from .server import build_server
 
         build_server(brain, read_only=args.read_only).run("stdio")
+        return 0
+    if args.cmd == "serve":
+        from .server import serve_http
+
+        serve_http(brain, args.host, args.port, read_only=args.read_only)
         return 0
     if args.cmd == "index":
         _print(brain.sync(force=True))

@@ -2,6 +2,26 @@
 
 Short records of choices and why, newest first.
 
+## 2026-12-06: git instead of Syncthing for the vault
+
+Syncing a working tree that has a `.git` folder with Syncthing can corrupt the
+repository, and leaving `.git` out makes the laptop clone go stale. The vault is
+already a git repository, so the server clone syncs with git (commit, pull
+--rebase, push every few minutes) and the laptop does the same (e.g. the Obsidian
+Git plugin). One user editing in few places makes conflicts rare.
+
+## 2026-12-06: encrypted backup instead of disk encryption
+
+Encrypting an existing root disk means reinstalling the server. The vault is
+encrypted on GitHub (git-crypt) and the local backup is encrypted by restic; the
+server disk stays as it is.
+
+## 2026-12-06: brain-core on localhost, no auth of its own
+
+The HTTP server binds to localhost on the host; access goes through an SSH tunnel
+now and through Cloudflare Access later. Authentication lives in front of it,
+not in it.
+
 ## 2026-12-06: bge-m3 in full precision, on CPU
 
 The home server has no GPU and limited free RAM. Measured on 4 CPU threads:

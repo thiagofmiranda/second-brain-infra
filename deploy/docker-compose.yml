@@ -1,0 +1,70 @@
+# Home server stack. Values come from a .env next to this file (see .env.example);
+# a private instance repo can add a docker-compose.override.yml.
+#
+#   brain-core   MCP server over Streamable HTTP at http://127.0.0.1:${BRAIN_PORT}/mcp
+#   vault-sync   commit, pull --rebase and push the vault clone every few minutes
+#   backup       restic, encrypted, into a dedicated folder (only that folder is mounted)
+name: second-brain
+
+x-brain-image: &brain-image
+  image: ${BRAIN_IMAGE:-brain-core:local}
+  build: ../brain-core
+
+services:
+  brain-core:
+    <<: *brain-image
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    # Localhost only: there is no authentication in brain-core itself.
+    ports:
+      - "127.0.0.1:${BRAIN_PORT:-8710}:8710"
+    environment:
+      SECOND_BRAIN_EMBEDDER: ${SECOND_BRAIN_EMBEDDER:-bge-m3}
+      SECOND_BRAIN_ALLOWED_HOSTS: ${SECOND_BRAIN_ALLOWED_HOSTS:-}
+      # Fewer threads leave CPU for everything else on the box.
+      OMP_NUM_THREADS: ${BRAIN_THREADS:-4}
+      MKL_NUM_THREADS: ${BRAIN_THREADS:-4}
+      GIT_AUTHOR_NAME: brain-core
+      GIT_AUTHOR_EMAIL: brain-core@localhost
+      GIT_COMMITTER_NAME: brain-core
+      GIT_COMMITTER_EMAIL: brain-core@localhost
+    volumes:
+      - ${VAULT_DIR:?set VAULT_DIR}:/vault
+      - ${DATA_DIR:-./data}/index:/data
+      - ${DATA_DIR:-./data}/models:/models
+    mem_limit: ${BRAIN_MEM_LIMIT:-3g}
+    memswap_limit: ${BRAIN_MEM_LIMIT:-3g}
+    cpus: ${BRAIN_CPUS:-4}
+
+  vault-sync:
+    <<: *brain-image
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    command: ["vault-sync"]
+    environment:
+      VAULT_SYNC_INTERVAL: ${VAULT_SYNC_INTERVAL:-300}
+      GIT_SSH_COMMAND: ssh -i /keys/deploy_key -o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes
+      GIT_AUTHOR_NAME: vault-sync
+      GIT_AUTHOR_EMAIL: vault-sync@localhost
+      GIT_COMMITTER_NAME: vault-sync
+      GIT_COMMITTER_EMAIL: vault-sync@localhost
+    volumes:
+      - ${VAULT_DIR:?set VAULT_DIR}:/vault
+      - ${KEYS_DIR:?set KEYS_DIR}:/keys:ro
+    mem_limit: 256m
+
+  backup:
+    image: restic/restic:0.18.1
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      RESTIC_REPOSITORY: /repo
+      RESTIC_PASSWORD_FILE: /keys/restic_password
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-86400}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ${VAULT_DIR:?set VAULT_DIR}:/source/vault:ro
+      - ${KEYS_DIR:?set KEYS_DIR}:/keys:ro
+      # Only this dedicated folder of the backup disk is visible to the container.
+      - ${BACKUP_DIR:?set BACKUP_DIR}:/repo
+    mem_limit: 512m
