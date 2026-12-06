@@ -1,5 +1,16 @@
 # Progress: second-brain-infra
 
+## 2026-12-06: phase 4 live
+
+- Cloudflare resources created, tunnel up, Worker deployed on a custom domain,
+  connector added in the Claude app; login, search and read verified end to end.
+- v0.3.1: tunnel on in compose; cloudflared runs as PUID.
+- v0.3.2: brain-core loads the model at startup (the first search after a restart took
+  ~10 s and the Worker gave up at 3 s, answering from D1); Worker home timeout 10 s.
+
+**Next step**: test the offline fallback (stop cloudflared, search and capture, watch the
+queue deliver); WARP and monitoring still deferred.
+
 ## 2026-12-06: Cloudflare code (phase 4, local only, not pushed)
 
 - brain-core 0.3.0: `/api` JSON API for the Worker (six tools, `/api/mirror` pages of
