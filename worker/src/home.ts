@@ -17,7 +17,7 @@ export async function callHome<T = unknown>(
 ): Promise<T> {
   const url = new URL(path, env.HOME_URL);
   for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
-  const timeout = Number(env.HOME_TIMEOUT_MS ?? 3000);
+  const timeout = Number(env.HOME_TIMEOUT_MS ?? 10000);
   let res: Response;
   try {
     res = await fetch(url, {

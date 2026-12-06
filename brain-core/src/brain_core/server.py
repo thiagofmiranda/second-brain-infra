@@ -104,5 +104,10 @@ def serve_http(brain: Brain, host: str, port: int, read_only: bool = False) -> N
     # Load the model and catch up with the vault before accepting calls.
     print(f"brain-core: indexing {brain.settings.vault}...", file=sys.stderr)
     print(f"brain-core: {brain.sync(force=True)}", file=sys.stderr)
+    # sync() loads the model only when a note changed; load it now anyway, so the
+    # first search after a restart does not take ~10 s and time out at the Worker.
+    if brain.embedder is not None:
+        brain.embedder.encode(["warm-up"], kind="query")
+        print("brain-core: model ready", file=sys.stderr)
     app = http_app(brain, read_only=read_only, verifier=verifier)
     uvicorn.run(app, host=host, port=port, log_level="info", proxy_headers=False)

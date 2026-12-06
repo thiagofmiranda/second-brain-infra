@@ -12,7 +12,7 @@ export interface Env {
   MCP_RESOURCE: string; // this server's MCP URL, e.g. https://mcp.example.com/mcp
   ALLOWED_EMAILS: string; // comma separated; everyone else is refused after login
   ALLOWED_REDIRECTS: string; // comma separated OAuth redirect URIs; "*" at the end = prefix
-  HOME_TIMEOUT_MS?: string; // default 3000
+  HOME_TIMEOUT_MS?: string; // default 10000
 
   // Secrets
   HOME_CLIENT_ID: string; // Access service token for brain-api
