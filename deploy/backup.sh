@@ -3,6 +3,8 @@
 # BACKUP_INTERVAL seconds (default: daily). Touches only the repository folder
 # mounted at /repo; it never writes to the source (mounted read-only).
 set -u
+# With arguments, act as plain restic: docker compose run --rm backup snapshots
+[ $# -gt 0 ] && exec restic "$@"
 log() { echo "backup $(date -u +%Y-%m-%dT%H:%M:%SZ): $*"; }
 
 if ! restic cat config >/dev/null 2>&1; then

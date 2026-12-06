@@ -13,8 +13,10 @@ Before the first start, `VAULT_DIR` must be a clone of the vault, unlocked with
 `git-crypt unlock` if it is encrypted (git-crypt is in the image:
 `docker compose run --rm vault-sync git-crypt unlock /keys/vault.key`).
 
-Restore test: `docker compose run --rm backup snapshots`, then
-`docker compose run --rm -v /tmp/restore:/restore backup restore latest --target /restore`.
+Restore test (with arguments the backup service runs plain restic):
+`docker compose run --rm backup snapshots`, then
+`docker compose run --rm -v /tmp/restore:/restore backup restore latest --target /restore`
+and compare `/tmp/restore/source/vault` with the vault.
 
 To reach brain-core from another machine without opening ports, use an SSH tunnel:
 `ssh -N -L 8710:127.0.0.1:8710 user@server`.
