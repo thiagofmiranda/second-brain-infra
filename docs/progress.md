@@ -8,8 +8,10 @@
 - v0.3.2: brain-core loads the model at startup (the first search after a restart took
   ~10 s and the Worker gave up at 3 s, answering from D1); Worker home timeout 10 s.
 
-**Next step**: test the offline fallback (stop cloudflared, search and capture, watch the
-queue deliver); WARP and monitoring still deferred.
+- Offline fallback verified: with cloudflared stopped, search answered from D1 and capture
+  queued; after restarting it, the cron delivered the capture within 4 minutes.
+
+**Next step**: phase 4 done; WARP and monitoring still deferred.
 
 ## 2026-12-06: Cloudflare code (phase 4, local only, not pushed)
 
