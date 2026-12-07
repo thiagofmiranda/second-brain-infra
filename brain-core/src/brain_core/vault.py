@@ -1,15 +1,20 @@
-"""Reading notes and the only two writes: captures and checkpoints. Every write is committed.
+"""Reading notes and the only writes: captures, checkpoints and moving one note to the
+trash. Every write is committed.
 
-There is deliberately no delete operation.
+There is no hard delete: `trash_note` moves the file to `.trash/` (ignored by git,
+the index, the D1 mirror and the galaxy) and commits its removal, so the note can
+come back from `.trash/` or from git history. The trash is emptied by hand.
 """
 
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from .graph import build_graph
 from .search import resolve_note
 from .store import Store
 
@@ -166,3 +171,62 @@ def write_checkpoint(vault: Path, project: str, summary: str, auto_commit: bool 
     rel = p.relative_to(vault).as_posix()
     status = commit(vault, [rel], f"checkpoint: {project}") if auto_commit else "saved without commit"
     return {"saved": rel, "git": status}
+
+
+TRASH_DIR = ".trash"
+PROTECTED = {"index.md"}  # the vault's entry point
+WILDCARDS = re.compile(r"[*?\[\]{}]")
+
+
+def trash_note(store: Store, vault: Path, note: str, confirm: bool = False, auto_commit: bool = True,
+               now: datetime | None = None) -> dict:
+    """Moves ONE note to `.trash/<path>` and commits its removal.
+
+    Asks for the exact vault-relative path of an indexed note (no title or file name
+    lookup, no wildcards, no folders) and confirm=True, so a fuzzy reference or a
+    prompt injection cannot remove the wrong note or many notes at once.
+    """
+    if confirm is not True:
+        raise VaultError("not deleted: call again with confirm=true after checking the path with the user")
+    rel = note.strip().replace("\\", "/")
+    if not rel or WILDCARDS.search(rel):
+        raise VaultError(f"one exact note path, no wildcards: {note}")
+    if not rel.lower().endswith(".md"):
+        rel = f"{rel}.md"
+    p = safe_path(vault, rel)
+    root = vault.resolve()
+    rel = p.relative_to(root).as_posix()
+    if rel in PROTECTED:
+        raise VaultError(f"protected note, not deleted: {rel}")
+    if not p.is_file() or store.note(rel) is None:
+        raise VaultError(f"not an indexed note (give the exact path from search): {note}")
+
+    g = build_graph(store)
+    inbound = sorted(s for s in g.predecessors(rel) if s != rel) if rel in g else []
+
+    dest = root / TRASH_DIR / rel
+    if dest.exists():
+        stamp = f"{(now or datetime.now()):%Y%m%d-%H%M%S}"
+        dest = dest.with_name(f"{dest.stem}.{stamp}{dest.suffix}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tracked = _git(vault, "ls-files", "--error-unmatch", "--", rel).returncode == 0
+    shutil.move(str(p), str(dest))
+    _prune_empty_dirs(p.parent, root)
+
+    if not auto_commit:
+        status = "moved without commit"
+    elif tracked:
+        status = commit(vault, [rel], f"trash: {rel[:70]}")
+    else:
+        status = "not tracked by git: moved without commit"
+    return {"trashed": rel, "moved_to": dest.relative_to(root).as_posix(), "git": status,
+            "linked_from": inbound[:20]}
+
+
+def _prune_empty_dirs(folder: Path, root: Path) -> None:
+    while folder != root and root in folder.parents:
+        try:
+            folder.rmdir()  # only if empty
+        except OSError:
+            return
+        folder = folder.parent

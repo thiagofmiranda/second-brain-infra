@@ -32,6 +32,7 @@ grant only for `ALLOWED_EMAILS`.
 | `search` | hybrid search (bge-m3 + FTS5) | FTS5 over the D1 mirror |
 | `read` | the vault | the D1 mirror (minutes old) |
 | `capture` | vault inbox + commit | D1 queue, delivered by the cron |
+| `delete` | `.trash/` + commit, then drops the note from D1 and refreshes the graph | unavailable, says so |
 | `neighbors`, `facts`, `checkpoint` | home | unavailable, says so |
 
 The mirror holds plain note text in D1 (the vault on GitHub is encrypted with

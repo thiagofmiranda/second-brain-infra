@@ -4,7 +4,7 @@ Every route sits under /api and is guarded by `access.AccessGate`: only requests
 that passed Cloudflare Access with the Worker's service token reach it.
 
     GET  /api/health                 liveness, index size
-    POST /api/search|read|neighbors|facts|capture|checkpoint   the six tools
+    POST /api/search|read|neighbors|facts|capture|checkpoint|delete   the tools
     GET  /api/mirror?after=&limit=   changed notes for the D1 mirror, oldest first
     GET  /api/paths                  every indexed note path (to drop deleted ones)
     GET  /api/graph                  graph.json for the galaxy (titles, links, analyses; no note text)
@@ -107,6 +107,9 @@ def routes(brain: Brain, read_only: bool = False) -> list[Route]:
     def checkpoint(b):
         return brain.checkpoint(_str(b, "project", max_len=100), _str(b, "summary", max_len=MAX_TEXT))
 
+    def delete(b):
+        return brain.delete(_str(b, "note"), b.get("confirm") is True)
+
     async def health(request: Request) -> JSONResponse:
         notes = brain.store.db.execute("SELECT count(*) FROM notes").fetchone()[0]
         return JSONResponse({"ok": True, "notes": notes})
@@ -128,12 +131,9 @@ def routes(brain: Brain, read_only: bool = False) -> list[Route]:
     async def graph_json(request: Request) -> JSONResponse:
         return JSONResponse(await run_in_threadpool(brain.graph_data))
 
-    async def graph_json(request: Request) -> JSONResponse:
-        return JSONResponse(await run_in_threadpool(brain.graph_data))
-
     tools = {"search": search, "read": read, "neighbors": neighbors, "facts": facts}
     if not read_only:
-        tools |= {"capture": capture, "checkpoint": checkpoint}
+        tools |= {"capture": capture, "checkpoint": checkpoint, "delete": delete}
     return [
         Route("/api/health", health, methods=["GET"]),
         Route("/api/mirror", mirror, methods=["GET"]),

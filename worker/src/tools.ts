@@ -1,7 +1,7 @@
 /**
- * The six tools, same names and answers as brain-core's own MCP server.
+ * The tools, same names and answers as brain-core's own MCP server.
  * Home first; when home is offline, search/read come from the D1 mirror,
- * capture goes to the D1 queue, and the rest say they are unavailable.
+ * capture goes to the D1 queue, and the rest (delete included) say they are unavailable.
  * Descriptions are short on purpose: they load into every conversation.
  */
 import { McpServer } from "@modelcontextprotocol/server";
@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Env } from "./env";
 import { OFFLINE_NOTICE, queueCapture, readMirror, searchMirror } from "./fallback";
 import { HomeError, HomeOffline, homeTool } from "./home";
+import { dropNote, refreshGraph } from "./mirror";
 
 const INSTRUCTIONS =
   "Personal second brain (Obsidian vault). Search first, then read only the 2 or 3 right " +
@@ -43,7 +44,7 @@ async function run(
 }
 
 export function createServer(env: Env): McpServer {
-  const server = new McpServer({ name: "second-brain", version: "0.3.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "second-brain", version: "0.4.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
     "search",
@@ -101,6 +102,30 @@ export function createServer(env: Env): McpServer {
       inputSchema: z.object({ project: z.string().min(1).max(100), summary: z.string().min(1).max(20000) }),
     },
     async ({ project, summary }) => run(env, "checkpoint", { project, summary }),
+  );
+
+  server.registerTool(
+    "delete",
+    {
+      description:
+        "Move ONE note to the vault trash (.trash/, undoable via git). Needs the exact path from search and confirm=true; only when the user asked to delete that note.",
+      inputSchema: z.object({ note: z.string().min(1).max(1000), confirm: z.boolean().default(false) }),
+    },
+    async ({ note, confirm }) => {
+      if (confirm !== true) return fail("not deleted: call again with confirm=true after checking the path with the user");
+      const answer = await run(env, "delete", { note, confirm });
+      if (!answer.isError) {
+        // Drop it from the cloud copies now instead of at the next scheduled run.
+        const trashed = (JSON.parse(answer.content[0].text) as { trashed?: string }).trashed;
+        try {
+          if (trashed) await dropNote(env, trashed);
+          await refreshGraph(env, 0);
+        } catch (e) {
+          console.log(JSON.stringify({ tool: "delete", mirror: "deferred", reason: (e as Error).message }));
+        }
+      }
+      return answer;
+    },
   );
 
   return server;

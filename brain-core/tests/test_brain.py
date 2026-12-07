@@ -229,6 +229,63 @@ def test_checkpoint_refuses_path_tricks(brain, vault, project):
     assert out["saved"].startswith("sessions/") and ".." not in out["saved"]
 
 
+def test_delete_moves_one_note_to_trash_and_commits(brain, vault):
+    brain.search("sqlite")
+    out = brain.delete("wiki/concepts/sqlite.md", confirm=True)
+    assert out["trashed"] == "wiki/concepts/sqlite.md"
+    assert out["moved_to"] == ".trash/wiki/concepts/sqlite.md"
+    assert out["git"].startswith("committed")
+    assert out["linked_from"] == ["index.md", "wiki/concepts/hybrid-search.md"]
+    assert not (vault / "wiki/concepts/sqlite.md").exists()
+    assert "Small embedded database" in (vault / ".trash/wiki/concepts/sqlite.md").read_text(encoding="utf-8")
+    assert "trash: wiki/concepts/sqlite.md" in git(vault, "log", "-1", "--format=%s")
+    assert git(vault, "show", "--name-status", "--format=", "HEAD").split() == ["D", "wiki/concepts/sqlite.md"]
+    # Gone from the index, search, read and the graph; back with git if needed.
+    assert brain.store.note("wiki/concepts/sqlite.md") is None
+    assert not any(r["path"] == "wiki/concepts/sqlite.md" for r in brain.search("embedded database"))
+    with pytest.raises(VaultError):
+        brain.read(".trash/wiki/concepts/sqlite.md")
+    assert all(n["id"] != "wiki/concepts/sqlite.md" for n in brain.graph_data()["nodes"])
+    git(vault, "checkout", "HEAD~1", "--", "wiki/concepts/sqlite.md")
+    assert (vault / "wiki/concepts/sqlite.md").is_file()
+
+
+def test_delete_keeps_both_copies_in_trash(brain, vault):
+    brain.delete("wiki/projects/garden.md", confirm=True)
+    (vault / "wiki/projects").mkdir(parents=True, exist_ok=True)
+    (vault / "wiki/projects/garden.md").write_text("---\ntitle: Garden 2\n---\nnew", encoding="utf-8")
+    brain._last_sync = 0
+    out = brain.delete("wiki/projects/garden", confirm=True)
+    assert out["moved_to"].startswith(".trash/wiki/projects/garden.") and out["moved_to"].endswith(".md")
+    assert out["git"] == "not tracked by git: moved without commit"
+    assert len(list((vault / ".trash/wiki/projects").iterdir())) == 2
+
+
+@pytest.mark.parametrize("note", [
+    "Hybrid search",            # a title, not a path
+    "sqlite",                   # a file name, not a path
+    "wiki/concepts/*.md",       # wildcard
+    "wiki/concepts",            # folder
+    "../outside.md",            # outside the vault
+    ".obsidian/x.md",           # hidden folder
+    "templates/note.md",        # not indexed
+    "sessions/garden/log.md",   # not indexed
+    "index.md",                 # protected
+])
+def test_delete_refuses_anything_but_one_exact_note(brain, vault, note):
+    before = git(vault, "rev-parse", "HEAD")
+    with pytest.raises(VaultError):
+        brain.delete(note, confirm=True)
+    assert git(vault, "rev-parse", "HEAD") == before
+    assert git(vault, "status", "--porcelain").strip() == ""
+
+
+def test_delete_needs_confirm(brain, vault):
+    with pytest.raises(VaultError, match="confirm"):
+        brain.delete("wiki/concepts/sqlite.md")
+    assert (vault / "wiki/concepts/sqlite.md").is_file()
+
+
 def test_tool_calls_are_logged_without_text(brain, settings):
     brain.search("sqlite")
     brain.capture("secret-ish personal text")
@@ -253,7 +310,7 @@ def test_mcp_server_lists_and_calls_tools(brain):
     async def run():
         server = build_server(brain)
         names = sorted(t.name for t in await server.list_tools())
-        assert names == ["capture", "checkpoint", "facts", "neighbors", "read", "search"]
+        assert names == ["capture", "checkpoint", "delete", "facts", "neighbors", "read", "search"]
         ro = sorted(t.name for t in await build_server(brain, read_only=True).list_tools())
         assert ro == ["facts", "neighbors", "read", "search"]
         result = await server.call_tool("search", {"query": "sqlite", "limit": 2})

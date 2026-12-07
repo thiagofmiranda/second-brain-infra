@@ -108,3 +108,13 @@ English vault template (`## Facts`, `raw/inbox/`, `sessions/`).
 
 Built into networkx; Leiden would need another library for no clear gain at
 this size.
+
+## 2026-12-07: delete moves to the trash, one exact note at a time
+
+Thiago asked to delete notes through the connector. `delete(note, confirm)` moves the file to
+`.trash/<path>` (Obsidian's own trash folder, already ignored by git, the indexer, `read`, the
+D1 mirror and the galaxy) and commits the removal, so it is undone from `.trash/` or git history.
+Guard rails against a fuzzy reference or a prompt injection: exact vault-relative path of an
+indexed note only (no title lookup, wildcards or folders), `confirm` must be the JSON `true`,
+`index.md` is protected, no bulk delete, nothing queued when home is offline. The answer lists
+the notes that linked to it. The trash is emptied by hand on the home server.

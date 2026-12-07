@@ -69,6 +69,14 @@ export async function pullNotes(env: Env): Promise<number> {
   return copied;
 }
 
+/** Drops one note from the D1 mirror (after the delete tool moved it to the trash). */
+export async function dropNote(env: Env, path: string): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM notes WHERE path = ?1").bind(path),
+    env.DB.prepare("DELETE FROM notes_fts WHERE path = ?1").bind(path),
+  ]);
+}
+
 /** Drops notes deleted or renamed in the vault. */
 export async function pruneNotes(env: Env, force = false): Promise<number> {
   const last = Number((await getMeta(env, "pruned_at")) ?? 0);

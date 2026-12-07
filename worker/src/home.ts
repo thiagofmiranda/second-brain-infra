@@ -53,7 +53,7 @@ async function fetchHome(env: Env, path: string, init: CallInit): Promise<Respon
   return res;
 }
 
-/** Runs one of the six tools at home and returns its `result`. */
+/** Runs one of the tools at home and returns its `result`. */
 export async function homeTool<T = unknown>(env: Env, tool: string, args: Record<string, unknown>): Promise<T> {
   const data = await callHome<{ result: T }>(env, `/api/${tool}`, { body: args });
   return data.result;

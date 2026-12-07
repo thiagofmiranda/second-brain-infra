@@ -18,7 +18,7 @@ instance repository, and secrets go in local `.env` files.
 
 ## brain-core
 
-Six MCP tools, with short answers to save tokens:
+Seven MCP tools, with short answers to save tokens:
 
 | Tool | Returns |
 |---|---|
@@ -28,8 +28,12 @@ Six MCP tools, with short answers to save tokens:
 | `facts(entity, since?, until?)` | dated lines from `## Facts` sections |
 | `capture(text, source?)` | saves to `raw/inbox/` and commits |
 | `checkpoint(project, summary)` | rewrites `sessions/<project>/checkpoint.md` and commits |
+| `delete(note, confirm)` | moves one note to `.trash/` and commits its removal |
 
-There is no delete tool, and every write is a git commit that can be undone.
+There is no hard delete, and every write is a git commit that can be undone. `delete` takes
+the exact path of one indexed note (no titles, wildcards or folders) and `confirm=true`; the
+note leaves search, the D1 mirror and the galaxy, and comes back from `.trash/` or `git checkout
+<commit>~1 -- <path>`. The trash is ignored by git and emptied by hand.
 
 ### How it works
 

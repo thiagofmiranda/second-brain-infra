@@ -1,5 +1,16 @@
 # Progress: second-brain-infra
 
+## 2026-12-07: delete tool (to the trash)
+
+- brain-core 0.5.0: `delete(note, confirm)` in the MCP server, `/api/delete` and `Brain.delete`;
+  `vault.trash_note` moves one indexed note to `.trash/<path>`, commits the removal, reindexes
+  and answers with the notes that linked to it. Refuses titles, wildcards, folders, hidden or
+  unindexed files, `index.md`, and anything without `confirm=true`. 58 tests passing.
+- brain-mcp 0.4.0: `delete` tool; after a delete it drops the note from D1 and refreshes the
+  graph in KV right away. Offline: unavailable. Type-check clean, 13 tests passing.
+- Thiago approved push and deploy; the vault's CLAUDE.md rule now says to delete only when he
+  asks for a specific note, with this tool.
+
 ## 2026-12-07: galaxy settings panel and note text
 
 - Gear button opens a settings panel: rotation, flight time, comets (count, speed), twinkle,

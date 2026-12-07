@@ -1,4 +1,4 @@
-"""MCP server (stdio) with the six tools. Tool descriptions are short on purpose:
+"""MCP server (stdio) with the tools. Tool descriptions are short on purpose:
 every connector loads them into every conversation."""
 
 from __future__ import annotations
@@ -56,6 +56,11 @@ def build_server(brain: Brain, read_only: bool = False) -> MCPServer:
         def checkpoint(project: str, summary: str) -> str:
             """Replace the project's checkpoint (sessions/<project>/checkpoint.md): done, pending, decisions, next step."""
             return _compact(brain.checkpoint(project, summary))
+
+        @mcp.tool()
+        def delete(note: str, confirm: bool = False) -> str:
+            """Move ONE note to the vault trash (.trash/, undoable via git). Needs the exact path from search and confirm=true; only when the user asked to delete that note."""
+            return _compact(brain.delete(note, confirm))
 
     return mcp
 

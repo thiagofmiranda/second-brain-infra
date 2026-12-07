@@ -1,4 +1,4 @@
-"""The six tools as plain Python methods, shared by the MCP server and the CLI."""
+"""The tools as plain Python methods, shared by the MCP server and the CLI."""
 
 from __future__ import annotations
 
@@ -87,6 +87,15 @@ class Brain:
     def checkpoint(self, project: str, summary: str) -> dict:
         with self._logged("checkpoint", project=project, summary=f"<{len(summary)} chars>"):
             return vault.write_checkpoint(self.settings.vault, project, summary, self.settings.auto_commit)
+
+    def delete(self, note: str, confirm: bool = False) -> dict:
+        """Moves one note to .trash/ (see vault.trash_note) and drops it from the index."""
+        with self._logged("delete", note=note, confirm=confirm):
+            self.sync(force=True)
+            with self._lock:
+                out = vault.trash_note(self.store, self.settings.vault, note, confirm, self.settings.auto_commit)
+            self.sync(force=True)
+            return out
 
     def graph_data(self) -> dict:
         """The graph.json content, from a fresh index."""

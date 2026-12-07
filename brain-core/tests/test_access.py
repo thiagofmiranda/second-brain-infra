@@ -127,6 +127,20 @@ def test_api_rejects_bad_input(client, keys):
 def test_api_read_only_has_no_writes(brain, verifier, keys):
     with TestClient(http_app(brain, read_only=True, verifier=verifier), base_url=BASE) as c:
         assert c.post("/api/capture", headers=auth(keys[0]), json={"text": "x"}).status_code in (404, 405)
+        assert c.post("/api/delete", headers=auth(keys[0]),
+                      json={"note": "wiki/concepts/sqlite.md", "confirm": True}).status_code in (404, 405)
+
+
+def test_api_delete(client, keys, vault):
+    h = auth(keys[0])
+    note = "wiki/concepts/sqlite.md"
+    # confirm must be the JSON true, not a truthy string
+    for confirm in (None, "true", 1):
+        assert client.post("/api/delete", headers=h, json={"note": note, "confirm": confirm}).status_code == 400
+    assert (vault / note).is_file()
+    r = client.post("/api/delete", headers=h, json={"note": note, "confirm": True}).json()["result"]
+    assert r["moved_to"] == f".trash/{note}" and not (vault / note).exists()
+    assert note not in client.get("/api/paths", headers=h).json()["paths"]
 
 
 def test_mirror_pages_through_every_note(client, keys):
