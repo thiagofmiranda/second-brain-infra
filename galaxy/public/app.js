@@ -1,6 +1,6 @@
 // The galaxy: notes as stars, communities as nebulae, links as faint threads with comets on them.
-// Reads graph.json (brain-core, version 2). No note text ever reaches this page: only titles,
-// paths and the numbers brain-core computed at home.
+// Reads graph.json (brain-core, version 2): titles, paths and the numbers brain-core computed
+// at home. A note's text is fetched only when that note is opened (/note, from the D1 mirror).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -10,6 +10,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { bridges, birthDays, dayLabel, growth, linksVersusMeaning, orphans, prepare, searchTitles } from "./lib/analysis.js";
 import { communityStats, linkLayout, placeLoose, rng, semanticLayout } from "./lib/layout.js";
 import * as settings from "./lib/settings.js";
+import { parseNote } from "./lib/markdown.js";
 
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -474,6 +475,7 @@ function select(i, fly = true) {
   }
   nebulaVisibility(uniforms.uDay.value);
   if (i === null) {
+    contentRequest++;
     $("note").hidden = true;
     return;
   }
@@ -495,10 +497,80 @@ function select(i, fly = true) {
   $("note-links").replaceChildren(
     ...[...G.neighbors[i]].sort((a, b) => G.nodes[a].title.localeCompare(G.nodes[b].title)).map((j) => item(G.nodes[j].title, () => select(j))),
   );
+  showContent(i);
   if (fly) {
     const p = current();
     flyTo([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], 120);
   }
+}
+
+// ------------------------------------------------------------------ note text
+
+let contentRequest = 0;
+async function showContent(i) {
+  const id = ++contentRequest;
+  const box = $("note-body");
+  box.replaceChildren(el("p", "Loading…", "muted"));
+  $("note-warning").hidden = true;
+  let data;
+  try {
+    const res = await fetch(`note?path=${encodeURIComponent(G.nodes[i].id)}`, { cache: "no-store", credentials: "same-origin", redirect: "error" });
+    data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(res.status === 404 ? "This note is not in the cloud copy yet (it is refreshed from home every few minutes)." : res.status === 501 ? "Note text is not available here." : `Could not load the text (${res.status}).`);
+  } catch (e) {
+    if (id === contentRequest) box.replaceChildren(el("p", e instanceof TypeError ? "Your session ended. Reload the page to sign in again." : e.message, "muted"));
+    return;
+  }
+  if (id !== contentRequest) return; // another note was opened meanwhile
+  $("note-warning").hidden = data.trusted !== false;
+  box.replaceChildren(...renderBlocks(parseNote(String(data.content ?? ""))));
+}
+
+/** Finds the node a [[wikilink]] points to: by path, file name or title. */
+function resolveWiki(target) {
+  const t = target.toLowerCase().replace(/\.md$/, "");
+  return G.nodes.findIndex((n) => {
+    const id = n.id.toLowerCase().replace(/\.md$/, "");
+    return id === t || id.endsWith(`/${t}`) || n.title.toLowerCase() === t;
+  });
+}
+
+function renderInline(tokens) {
+  return tokens.map((tok) => {
+    if (tok.t === "text") return document.createTextNode(tok.v);
+    if (tok.t === "strong") return el("strong", tok.v);
+    if (tok.t === "em") return el("em", tok.v);
+    if (tok.t === "code") return el("code", tok.v);
+    if (tok.t === "link") {
+      const a = el("a", tok.v);
+      a.href = tok.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      return a;
+    }
+    const j = resolveWiki(tok.target);
+    if (j < 0) return el("span", tok.v, "wiki missing");
+    const a = el("a", tok.v, "wiki");
+    a.href = "#";
+    a.addEventListener("click", (e) => { e.preventDefault(); select(j); });
+    return a;
+  });
+}
+
+function renderBlocks(blocks) {
+  if (!blocks.length) return [el("p", "This note is empty.", "muted")];
+  return blocks.map((b) => {
+    if (b.t === "code") return el("pre", b.v);
+    if (b.t === "hr") return el("hr");
+    const tag = b.t === "h" ? `h${Math.min(b.level + 2, 6)}` : b.t === "li" ? "div" : b.t === "quote" ? "blockquote" : "p";
+    const e = el(tag, undefined, b.t === "li" ? `li${b.ordered ? " ordered" : ""}` : undefined);
+    if (b.t === "li") {
+      e.style.paddingLeft = `${14 + b.depth * 14}px`;
+      e.append(el("span", b.checked === null ? "•" : b.checked ? "☑" : "☐", "bullet"));
+    }
+    e.append(...renderInline(b.inline));
+    return e;
+  });
 }
 
 function el(tag, text, cls) {

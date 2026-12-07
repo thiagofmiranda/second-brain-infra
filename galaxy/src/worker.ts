@@ -2,6 +2,8 @@
  * brain-galaxy: serves the galaxy page and the latest graph.json, only to the allowed
  * e-mail behind Cloudflare Access. graph.json comes from GRAPH_KV, which the brain-mcp
  * cron fills from home once an hour; this Worker never talks to home.
+ * /note?path=… reads one note's text from the brain-mcp D1 mirror (DB, optional): the
+ * text is already there for the connector's offline fallback, so no new copy is made.
  */
 import { accessKeys, verifyAccessJwt } from "./access";
 
@@ -11,6 +13,37 @@ export interface Env {
   ACCESS_TEAM_DOMAIN: string; // myteam.cloudflareaccess.com
   ACCESS_AUD: string; // AUD tag of the galaxy's Access application
   ALLOWED_EMAILS: string; // comma separated
+  DB?: D1Database; // brain-mcp's mirror; without it the page shows no note text
+}
+
+const MAX_PATH = 300;
+
+/** A vault-relative Markdown path, or null. D1 only holds such paths; this keeps odd input out of the query. */
+export function notePath(raw: string | null): string | null {
+  if (!raw || raw.length > MAX_PATH || !raw.endsWith(".md")) return null;
+  if (raw.startsWith("/") || raw.includes("\\") || raw.split("/").some((p) => p === "" || p === "." || p === "..")) return null;
+  if (/[\u0000-\u001f]/.test(raw)) return null;
+  return raw;
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: securityHeaders(new Headers({ "Content-Type": "application/json; charset=utf-8" })),
+  });
+
+/** One note from the mirror, as JSON. Untrusted notes (raw/, web clips) are flagged for the page. */
+export async function noteResponse(db: D1Database | undefined, raw: string | null): Promise<Response> {
+  if (!db) return json({ error: "note text is not available here" }, 501);
+  const path = notePath(raw);
+  if (!path) return json({ error: "bad path" }, 400);
+  const row = await db
+    .prepare("SELECT path, title, trusted, mtime, content FROM notes WHERE path = ?1")
+    .bind(path)
+    .first<{ path: string; title: string; trusted: number; mtime: number; content: string }>();
+  if (!row) return json({ error: "not in the mirror yet" }, 404);
+  const untrusted = row.path.startsWith("raw/") || !row.trusted;
+  return json({ path: row.path, title: row.title, trusted: !untrusted, mtime: row.mtime, content: row.content });
 }
 
 const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -66,6 +99,7 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: securityHeaders(new Headers()) });
     }
+    if (url.pathname === "/note") return noteResponse(env.DB, url.searchParams.get("path"));
     if (url.pathname === "/graph.json") {
       const graph = await env.GRAPH_KV.get("graph.json", "stream");
       if (!graph) return new Response("No graph yet", { status: 404, headers: securityHeaders(new Headers()) });

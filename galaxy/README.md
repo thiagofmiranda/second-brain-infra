@@ -7,7 +7,14 @@ in as comets and light up. An analysis panel lists the nebulae, the bridge notes
 meaning, and loose notes. A timeline replays the growth of the vault, and the "meaning"
 view moves every star to its place in the semantic map (PCA of the bge-m3 embeddings).
 
-The page shows titles and paths only. Note text never leaves home.
+The gear button opens the settings (rotation, glow, star size, comets, link opacity, labels and
+more), saved in the browser's localStorage only.
+
+graph.json holds titles, paths and numbers, no note text. Clicking a note asks `/note?path=…`
+for that one note's text, read from the brain-mcp D1 mirror (the copy that already exists for the
+connector's offline fallback), behind the same Access check. Without the `DB` binding the page
+works as before and just says the text is not available. The text is rendered as DOM text
+(no HTML from notes), notes from `raw/` are flagged as untrusted, and responses are `no-store`.
 
 ## How the data gets here
 
@@ -19,6 +26,7 @@ GRAPH_KV  "graph.json"        (Cloudflare KV)
      │
      ▼
 brain-galaxy Worker  /graph.json + static page   (custom domain behind Access)
+                     /note?path=…  ◄── brain-mcp D1 mirror (read only, optional)
 ```
 
 The galaxy works with home offline (it shows the last copy) and holds no secrets.

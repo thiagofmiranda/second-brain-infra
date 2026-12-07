@@ -115,3 +115,21 @@ test("settings: load and save through a storage object, bad JSON falls back", ()
   settings.clear(storage);
   assert.equal(mem.size, 0);
 });
+
+import { inline, parseNote, stripFrontmatter } from "../public/lib/markdown.js";
+
+test("markdown: frontmatter, blocks and safe inline tokens", () => {
+  assert.equal(stripFrontmatter("---\na: 1\n---\nhi"), "hi");
+  const b = parseNote("---\nt: x\n---\n# Title\n\nline one\nline two\n\n- [x] done\n  - child\n1. first\n> quote\n---\n```\n<script>\n```");
+  assert.deepEqual(b.map((x) => x.t), ["h", "p", "li", "li", "li", "quote", "hr", "code"]);
+  assert.equal(b[1].inline[0].v, "line one line two");
+  assert.equal(b[2].checked, true);
+  assert.equal(b[3].depth, 1);
+  assert.equal(b[4].ordered, true);
+  assert.equal(b[7].v, "<script>");
+  const t = inline("see [[Note A|alias]] and [[wiki/b#sec]], [x](javascript:alert(1)), [y](https://e.com) **b** `c` *i*");
+  assert.deepEqual(t.filter((x) => x.t !== "text").map((x) => [x.t, x.target ?? x.href ?? x.v]), [
+    ["wiki", "Note A"], ["wiki", "wiki/b"], ["link", "https://e.com"], ["strong", "b"], ["code", "c"], ["em", "i"],
+  ]);
+  assert.ok(t.some((x) => x.t === "text" && x.v === "x"), "javascript: link stays plain text");
+});

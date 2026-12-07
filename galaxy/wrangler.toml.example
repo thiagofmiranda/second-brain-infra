@@ -25,5 +25,12 @@ ALLOWED_EMAILS = "you@example.com"
 binding = "GRAPH_KV"
 id = "<graph kv namespace id>"
 
+# Optional: the brain-mcp D1 mirror, for note text in the side panel. Only SELECTs are run.
+# Leave it out to keep note text off the galaxy.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "brain-mirror"
+# database_id = "<d1 database id>"
+
 [observability]
 enabled = true

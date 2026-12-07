@@ -1,5 +1,21 @@
 # Progress: second-brain-infra
 
+## 2026-12-07: galaxy settings panel and note text
+
+- Gear button opens a settings panel: rotation, flight time, comets (count, speed), twinkle,
+  nebula spin, timeline length, idle tour, glow (strength, radius, threshold), star size and
+  brightness, nebula intensity, background stars, link and suggestion opacity, fixed titles,
+  nebula names. Saved in localStorage (`galaxy.settings.v1`), clamped on load, reset button;
+  reduced motion still defaults motion to off. Committed on `main` locally, not pushed.
+- Note text on click (branch `galaxy-note-content`, local only): `/note?path=…` in the galaxy
+  Worker reads the brain-mcp D1 mirror through an optional `DB` binding; small Markdown reader
+  that returns data, not HTML; wikilinks jump to the linked star; untrusted banner for `raw/`.
+  The preview answers made-up text. Waiting for Thiago's go on the design (see decisions.md).
+- Tests: 10 node + 11 vitest passing, type-check clean.
+
+**Next step**: Thiago's go on note text; then push, add the D1 binding to the private
+wrangler.toml and deploy the galaxy.
+
 ## 2026-12-07: galaxy live (phase 5)
 
 - Thiago approved: Worker with static assets instead of Pages, a new KV namespace, npm install

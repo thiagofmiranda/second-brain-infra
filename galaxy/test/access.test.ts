@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { verifyAccessJwt } from "../src/access";
-import worker, { type Env } from "../src/worker";
+import worker, { type Env, notePath, noteResponse } from "../src/worker";
 
 const TEAM = "team.cloudflareaccess.com";
 const AUD = "aud-tag";
@@ -74,5 +74,32 @@ describe("worker", () => {
     expect(res.status).toBe(403);
     expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+});
+
+describe("note text", () => {
+  const db = (row: unknown) =>
+    ({ prepare: () => ({ bind: (p: string) => ({ first: async () => (row ? { path: p, ...(row as object) } : null) }) }) }) as unknown as D1Database;
+
+  it("validates paths", () => {
+    for (const bad of [null, "", "a.txt", "/abs.md", "../x.md", "a/../b.md", "a//b.md", "a\b.md", "a\u0000.md", `${"a".repeat(300)}.md`]) {
+      expect(notePath(bad)).toBeNull();
+    }
+    expect(notePath("wiki/projects/Café.md")).toBe("wiki/projects/Café.md");
+  });
+
+  it("answers from the mirror, flags untrusted notes, no-store", async () => {
+    const res = await noteResponse(db({ title: "T", trusted: 1, mtime: 1, content: "hi" }), "wiki/t.md");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await res.json()).toMatchObject({ path: "wiki/t.md", trusted: true, content: "hi" });
+    const raw = await noteResponse(db({ title: "R", trusted: 1, mtime: 1, content: "x" }), "raw/inbox/r.md");
+    expect(((await raw.json()) as { trusted: boolean }).trusted).toBe(false);
+  });
+
+  it("404 when missing, 400 on a bad path, 501 without the database", async () => {
+    expect((await noteResponse(db(null), "wiki/none.md")).status).toBe(404);
+    expect((await noteResponse(db(null), "../etc.md")).status).toBe(400);
+    expect((await noteResponse(undefined, "wiki/t.md")).status).toBe(501);
   });
 });
