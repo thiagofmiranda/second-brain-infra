@@ -2,6 +2,25 @@
 
 Short records of choices and why, newest first.
 
+## 2026-12-07: galaxy on a Worker with static assets, graph through KV
+
+The plan said Cloudflare Pages. Pages always adds a `*.pages.dev` address that sits outside
+Access unless protected separately; a Worker can live only on the custom domain
+(`workers_dev = false`, no preview URLs). The Worker also checks the Access JWT itself.
+graph.json reaches it through a KV namespace that the brain-mcp cron fills hourly from
+`/api/graph`, so the galaxy needs no secret, never talks to home and works with home offline.
+
+## 2026-12-07: semantic map by PCA, not UMAP
+
+PCA of the note vectors needs only numpy; UMAP (umap-learn, numba) would add ~150 MB to the
+image. PCA shows broad themes; revisit if the meaning view is too blurry as the vault grows.
+
+## 2026-12-07: Access independent MFA on the galaxy only
+
+GitHub does not tell Access whether a second factor was used, so the galaxy app requires
+Access's own MFA (biometrics or authenticator app). It is not applied globally, so the Claude
+connector login is unchanged.
+
 ## 2026-12-06: the Worker runs its own OAuth, Access is the identity provider
 
 The plan put Cloudflare Access "Managed OAuth" in front of the MCP hostname. The

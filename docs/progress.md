@@ -1,5 +1,20 @@
 # Progress: second-brain-infra
 
+## 2026-12-07: galaxy live (phase 5)
+
+- Thiago approved: Worker with static assets instead of Pages, a new KV namespace, npm install
+  in `galaxy/`, publishing. v0.4.0 tagged and pushed; brain-core 0.4.0 deployed at home.
+- brain-mcp redeployed with `GRAPH_KV`; the cron filled it on its first run.
+- Access self-hosted app (Public DNS) for the galaxy hostname, only Thiago's e-mail, GitHub
+  login, Access independent MFA (biometrics / authenticator app, 24 h) on this app only
+  (available on the free Zero Trust plan). Then `brain-galaxy` deployed on the custom domain;
+  every path redirects to the Access login without a session.
+- Fixes found while previewing: preview server path check on Windows, camera overview on view
+  switch, softer nebulae and links, bridges list skips journal/inbox/sessions.
+
+**Next step**: Thiago's first login (MFA enrolment) and feedback on the look; UMAP later if PCA
+is not enough.
+
 ## 2026-12-06: galaxy (phase 5, local only, not pushed)
 
 - brain-core 0.4.0: graph.json version 2 with betweenness (bridge notes), creation day
