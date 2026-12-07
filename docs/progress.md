@@ -1,5 +1,24 @@
 # Progress: second-brain-infra
 
+## 2026-12-06: galaxy (phase 5, local only, not pushed)
+
+- brain-core 0.4.0: graph.json version 2 with betweenness (bridge notes), creation day
+  (frontmatter `created`, else a date in the file name; old indexes are backfilled without
+  re-embedding), semantic positions (PCA of note vectors, numpy only) and community
+  summaries; `GET /api/graph` behind the Access gate. 45 tests passing.
+- brain-mcp: optional `GRAPH_KV` binding; the cron copies `/api/graph` into it once an hour.
+  13 tests passing.
+- `galaxy/`: Three.js page (stars by PageRank, nebulae by community, comets on links, inbox
+  arrivals, timeline of growth, link/meaning views, tour, search, analysis panel) and the
+  `brain-galaxy` Worker (static assets, re-checks the Access JWT, strict CSP, no workers.dev).
+  Sample graph with made-up notes; layout/analysis tests pass with node:test.
+- Proposed (waiting for Thiago): Worker with static assets instead of Pages, a new KV
+  namespace, `npm install` in `galaxy/` (three, wrangler, vitest, typescript), PCA now and
+  UMAP later.
+
+**Next step**: Thiago's go; then npm install, preview with the sample, Cloudflare resources,
+deploy brain-core 0.4.0 at home, Access app for the galaxy hostname.
+
 ## 2026-12-06: phase 4 live
 
 - Cloudflare resources created, tunnel up, Worker deployed on a custom domain,
