@@ -74,20 +74,22 @@ const topicOf = new Map();
 topicNames.forEach((t, i) => byTopic[t].forEach((n) => topicOf.set(n.id, i)));
 const centers = topicNames.map(() => [rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1]);
 const out = nodes.map((n) => {
-  const c = topicOf.has(n.id) ? topicOf.get(n.id) : topicNames.length + (n.type === "journal" ? 0 : 1);
+  const loose = !topicOf.has(n.id); // journal and inbox, as brain-core marks them
+  const c = loose ? -1 : topicOf.get(n.id);
   const center = centers[c] ?? [0, 0, 0];
   const node = {
     id: n.id, title: n.title, type: n.type, community: c, degree: deg.get(n.id),
     pagerank: +(0.002 + deg.get(n.id) * 0.0015 * rand()).toFixed(5),
-    betweenness: +(n.type === "area" || n.type === "journal" ? rand() * 0.2 : rand() * 0.02).toFixed(5),
+    betweenness: loose ? 0 : +(n.type === "area" ? rand() * 0.2 : rand() * 0.02).toFixed(5),
     created: n.created,
   };
+  if (loose) node.loose = true;
   if (!n.id.startsWith("raw/")) {
     node.semantic = center.map((x) => +Math.max(-1, Math.min(1, x + (rand() - 0.5) * 0.35)).toFixed(4));
   }
   return node;
 });
-const communities = [...topicNames, "Journal", "Inbox"].map((label, id) => {
+const communities = topicNames.map((label, id) => {
   const members = out.filter((n) => n.community === id).sort((a, b) => b.pagerank - a.pagerank);
   return { id, label, size: members.length, top: members.slice(0, 5).map((n) => n.id) };
 }).filter((c) => c.size).sort((a, b) => b.size - a.size);

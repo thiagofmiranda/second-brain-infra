@@ -100,3 +100,5 @@ aside li .n { color: var(--muted); font-size: 12px; margin-left: 4px; }
   #top { flex-direction: column; }
   .search { width: 100%; }
 }
+
+aside a { color: var(--accent); }

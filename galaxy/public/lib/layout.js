@@ -137,3 +137,33 @@ export function communityStats(nodes, pos) {
   }
   return out;
 }
+
+/**
+ * Loose notes (journal, checkpoints, sources) have no community of their own: put each one
+ * just outside the notes it links to, or in a ring far out if it links to nothing.
+ * Returns the same array, changed in place.
+ */
+export function placeLoose(nodes, links, pos, { seed = 13 } = {}) {
+  const rand = rng(seed);
+  const near = nodes.map(() => []);
+  for (const { s, t } of links) {
+    if (nodes[s].loose && !nodes[t].loose) near[s].push(t);
+    if (nodes[t].loose && !nodes[s].loose) near[t].push(s);
+  }
+  let far = 0;
+  for (let i = 0; i < nodes.length; i++) if (!nodes[i].loose) far = Math.max(far, Math.hypot(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+  far = far * 1.25 + 60;
+  nodes.forEach((node, i) => {
+    if (!node.loose) return;
+    if (near[i].length) {
+      const c = [0, 0, 0];
+      for (const j of near[i]) for (let k = 0; k < 3; k++) c[k] += pos[j * 3 + k] / near[i].length;
+      const r = 25 + rand() * 20, th = rand() * Math.PI * 2, u = rand() * 2 - 1, s = Math.sqrt(1 - u * u);
+      pos.set([c[0] + Math.cos(th) * s * r, c[1] + u * r, c[2] + Math.sin(th) * s * r], i * 3);
+    } else {
+      const th = rand() * Math.PI * 2;
+      pos.set([Math.cos(th) * far, (rand() - 0.5) * 40, Math.sin(th) * far], i * 3);
+    }
+  });
+  return pos;
+}

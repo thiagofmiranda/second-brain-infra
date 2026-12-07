@@ -2,10 +2,16 @@
 // analysis panel shows. Pure functions, no DOM and no Three.js.
 
 const DAY = 86400000;
+// Same rule as brain-core: journal, checkpoints, raw sources and the catalog link widely by nature.
+const LOOSE = /^(raw|journal|sessions)\/|^index\.md$/;
 
 /** Index nodes, turn links into index pairs and drop anything that points nowhere. */
 export function prepare(graph) {
-  const nodes = (graph.nodes ?? []).map((n) => ({ ...n, community: n.community ?? -1 }));
+  const nodes = (graph.nodes ?? []).map((n) => ({
+    ...n,
+    community: n.community ?? -1,
+    loose: n.loose ?? LOOSE.test(n.id), // older graph.json had no flag
+  }));
   const index = new Map(nodes.map((n, i) => [n.id, i]));
   const pairs = (list) =>
     (list ?? [])
@@ -69,13 +75,12 @@ export function growth(nodes) {
   return { weeks, first, last };
 }
 
-const LOOSE = /^(raw|journal|sessions)\//; // journal, inbox and checkpoints link widely by nature
 
-/** Notes that hold separate parts together: highest betweenness first (journal and inbox left out). */
+/** Notes that hold separate parts together: highest betweenness first (loose notes left out). */
 export function bridges(nodes, limit = 10) {
   return nodes
     .map((n, i) => ({ i, score: n.betweenness ?? 0 }))
-    .filter((b) => b.score > 0 && !LOOSE.test(nodes[b.i].id))
+    .filter((b) => b.score > 0 && !nodes[b.i].loose)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
@@ -84,7 +89,7 @@ export function bridges(nodes, limit = 10) {
 export function orphans(nodes, neighbors) {
   return nodes
     .map((n, i) => i)
-    .filter((i) => neighbors[i].size === 0 && !LOOSE.test(nodes[i].id));
+    .filter((i) => neighbors[i].size === 0 && !nodes[i].loose);
 }
 
 /**
@@ -99,13 +104,14 @@ export function linksVersusMeaning(prepared, meaningPos, limit = 10) {
     for (let k = 0; k < 3; k++) d += (meaningPos[s * 3 + k] - meaningPos[t * 3 + k]) ** 2;
     return Math.sqrt(d);
   };
-  const hasMeaning = (i) => !!nodes[i].semantic;
-  const surprising = links
+  const hasMeaning = (i) => !!nodes[i].semantic && !nodes[i].loose;
+  const measured = links
     .filter((l) => hasMeaning(l.s) && hasMeaning(l.t))
     .map((l) => ({ ...l, distance: dist(l.s, l.t) }))
-    .sort((a, b) => b.distance - a.distance)
-    .slice(0, limit);
-  const best = [...suggested].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, limit);
+    .sort((a, b) => b.distance - a.distance);
+  // With few links every one of them would be "the farthest": only the top quarter of 20+ counts.
+  const surprising = measured.length < 20 ? [] : measured.slice(0, Math.min(limit, Math.floor(measured.length / 4)));
+  const best = suggested.filter((l) => !nodes[l.s].loose && !nodes[l.t].loose).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, limit);
   return { surprising, suggested: best };
 }
 

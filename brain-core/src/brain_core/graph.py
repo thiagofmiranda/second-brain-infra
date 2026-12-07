@@ -116,19 +116,32 @@ def semantic_layout(vectors: dict[str, np.ndarray], dims: int = 3) -> dict[str, 
     return {p: [round(float(x), 4) for x in row] for p, row in zip(paths, coords)}
 
 
+# Notes that link widely by nature (journal, checkpoints, raw sources, the catalog) are not
+# knowledge: they would glue unrelated topics into one community and pose as bridges.
+# They stay in graph.json, marked "loose", but communities, PageRank and betweenness skip them.
+LOOSE_PREFIXES = ("journal/", "sessions/", "raw/")
+LOOSE_FILES = {"index.md"}
+
+
+def is_loose(path: str) -> bool:
+    return path.startswith(LOOSE_PREFIXES) or path in LOOSE_FILES
+
+
 def build_graph_data(store: Store, per_note: int = 3) -> dict:
     """Everything the galaxy shows: nodes with community, degree, PageRank, betweenness,
     creation day and semantic position; links; suggested links; community summaries."""
     g = build_graph(store)
     undirected = g.to_undirected()
-    n = g.number_of_nodes()
-    communities = nx.community.louvain_communities(undirected, seed=42) if n else []
+    core = g.subgraph([v for v in g if not is_loose(v)])
+    core_undirected = core.to_undirected()
+    n = core.number_of_nodes()
+    communities = nx.community.louvain_communities(core_undirected, seed=42) if n else []
     communities = sorted(communities, key=len, reverse=True)
     community_of = {node: i for i, members in enumerate(communities) for node in members}
-    pagerank = nx.pagerank(g) if n else {}
+    pagerank = nx.pagerank(core) if n else {}
     # Notes that sit on many shortest paths join otherwise separate parts of the vault.
     sample = min(n, 300) if n > 1500 else None
-    betweenness = nx.betweenness_centrality(undirected, k=sample, seed=42) if n else {}
+    betweenness = nx.betweenness_centrality(core_undirected, k=sample, seed=42) if n else {}
     created = {r["path"]: r["created"] or "" for r in store.all_notes()}
 
     vectors = note_vectors(store)
@@ -136,7 +149,11 @@ def build_graph_data(store: Store, per_note: int = 3) -> dict:
     paths, sims = _similarities(vectors)
     suggested: dict[tuple[str, str], float] = {}
     for p in paths:
+        if is_loose(p):
+            continue
         for other, score in suggestions_for(p, g, paths, sims, k=per_note):
+            if is_loose(other):
+                continue
             key = tuple(sorted((p, other)))
             suggested[key] = max(score, suggested.get(key, 0.0))
 
@@ -152,6 +169,8 @@ def build_graph_data(store: Store, per_note: int = 3) -> dict:
             "betweenness": round(betweenness.get(node, 0.0), 5),
             "created": created.get(node, ""),
         }
+        if is_loose(node):
+            item["loose"] = True
         if node in layout:
             item["semantic"] = layout[node]
         nodes.append(item)

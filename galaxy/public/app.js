@@ -8,12 +8,13 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { bridges, birthDays, dayLabel, growth, linksVersusMeaning, orphans, prepare, searchTitles } from "./lib/analysis.js";
-import { communityStats, linkLayout, rng, semanticLayout } from "./lib/layout.js";
+import { communityStats, linkLayout, placeLoose, rng, semanticLayout } from "./lib/layout.js";
 
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const NEVER = -1e9; // birth day of notes without a creation date: always there
-const SMALL_VAULT = 40; // up to this many notes, every star gets its title and every group a nebula
+const SMALL_VAULT = 40;
+const coreCount = () => G.nodes.filter((n) => !n.loose).length; // up to this many notes, every star gets its title and every group a nebula
 const TOP_TITLES = 8; // in bigger vaults, only the most important notes keep a visible title
 
 // ------------------------------------------------------------------ data
@@ -109,7 +110,11 @@ const uniforms = {
   uTime: { value: 0 },
   uDay: { value: 0 },
   uPixel: { value: renderer.getPixelRatio() },
+  uShowLoose: { value: 0 }, // journal, checkpoints, raw sources, index: hidden until asked for
 };
+let showLoose = false;
+const isLoose = (i) => looseNow[i] === 1;
+let looseNow; // 1 = loose and currently hidden by default rules (arrivals excepted)
 
 const starMaterial = new THREE.ShaderMaterial({
   uniforms,
@@ -118,8 +123,8 @@ const starMaterial = new THREE.ShaderMaterial({
   blending: THREE.AdditiveBlending,
   vertexShader: /* glsl */ `
     attribute float size; attribute float phase; attribute float born; attribute float appear; attribute float focus;
-    attribute vec3 color;
-    uniform float uTime; uniform float uDay; uniform float uPixel;
+    attribute float loose; attribute vec3 color;
+    uniform float uTime; uniform float uDay; uniform float uPixel; uniform float uShowLoose;
     varying vec3 vColor; varying float vAlpha;
     void main() {
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -132,7 +137,7 @@ const starMaterial = new THREE.ShaderMaterial({
       float twinkle = 0.82 + 0.18 * sin(uTime * 1.7 + phase) * sin(uTime * 0.63 + phase * 2.1);
       gl_PointSize = size * twinkle * (1.0 + flash) * uPixel * (320.0 / -mv.z);
       vColor = color * (1.0 + flash * 0.8);
-      vAlpha = shown * focus;
+      vAlpha = shown * focus * mix(1.0, uShowLoose, loose);
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: /* glsl */ `
@@ -156,7 +161,7 @@ function buildStars() {
   const bornAttr = new Float32Array(n), appear = new Float32Array(n), focus = new Float32Array(n).fill(1);
   const white = new THREE.Color(1, 1, 1);
   G.nodes.forEach((node, i) => {
-    size[i] = (n <= SMALL_VAULT ? 11 : 6) + Math.sqrt((node.pagerank ?? 0) / maxPr) * 18;
+    size[i] = node.loose ? 6 : (coreCount() <= SMALL_VAULT ? 11 : 6) + Math.sqrt((node.pagerank ?? 0) / maxPr) * 18;
     phase[i] = rand() * 100;
     const c = communityColor(node.community).clone().lerp(white, 0.35);
     col.set([c.r, c.g, c.b], i * 3);
@@ -169,6 +174,7 @@ function buildStars() {
   starGeo.setAttribute("born", new THREE.BufferAttribute(bornAttr, 1));
   starGeo.setAttribute("appear", new THREE.BufferAttribute(appear, 1));
   starGeo.setAttribute("focus", new THREE.BufferAttribute(focus, 1));
+  starGeo.setAttribute("loose", new THREE.BufferAttribute(Float32Array.from(looseNow), 1));
   stars = new THREE.Points(starGeo, starMaterial);
   stars.frustumCulled = false;
   scene.add(stars);
@@ -183,11 +189,11 @@ const lineMaterial = (opacity) =>
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
-      attribute float born; attribute float focus; attribute vec3 color;
-      uniform float uDay;
+      attribute float born; attribute float focus; attribute float loose; attribute vec3 color;
+      uniform float uDay; uniform float uShowLoose;
       varying float vAlpha; varying vec3 vColor;
       void main() {
-        vAlpha = (born < -1e8 ? 1.0 : smoothstep(-0.5, 2.0, uDay - born)) * focus;
+        vAlpha = (born < -1e8 ? 1.0 : smoothstep(-0.5, 2.0, uDay - born)) * focus * mix(1.0, uShowLoose, loose);
         vColor = color;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
@@ -201,16 +207,19 @@ function buildLines(list, opacity, tint) {
   const m = list.length;
   const geo = new THREE.BufferGeometry();
   const col = new Float32Array(m * 6), b = new Float32Array(m * 2), focus = new Float32Array(m * 2).fill(1);
+  const loose = new Float32Array(m * 2);
   list.forEach(({ s, t }, k) => {
     const cs = tint ?? communityColor(G.nodes[s].community), ct = tint ?? communityColor(G.nodes[t].community);
     col.set([cs.r, cs.g, cs.b, ct.r, ct.g, ct.b], k * 6);
     const when = Math.max(born[s], born[t]);
     b[k * 2] = b[k * 2 + 1] = when;
+    loose[k * 2] = loose[k * 2 + 1] = isLoose(s) || isLoose(t) ? 1 : 0;
   });
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(m * 6), 3));
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   geo.setAttribute("born", new THREE.BufferAttribute(b, 1));
   geo.setAttribute("focus", new THREE.BufferAttribute(focus, 1));
+  geo.setAttribute("loose", new THREE.BufferAttribute(loose, 1));
   const lines = new THREE.LineSegments(geo, lineMaterial(opacity));
   lines.frustumCulled = false;
   lines.userData.list = list;
@@ -238,7 +247,7 @@ function buildNebulae() {
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   };
   for (const c of G.communities) {
-    if (c.size < 2 && G.nodes.length > SMALL_VAULT) continue;
+    if (c.size < 2 && coreCount() > SMALL_VAULT) continue;
     const count = Math.min(260, Math.max(40, c.size * 6));
     const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
     const base = communityColor(c.id);
@@ -329,7 +338,7 @@ const cometRand = rng(17);
 function stepComets(dt, pos, day) {
   const p = cometGeo.attributes.position.array, a = cometGeo.attributes.alpha.array;
   a.fill(0);
-  const visible = (l) => born[l.s] <= day && born[l.t] <= day;
+  const visible = (l) => born[l.s] <= day && born[l.t] <= day && (showLoose || (!isLoose(l.s) && !isLoose(l.t)));
   let slot = 0;
   const draw = (from, to, t, fade = 1) => {
     for (let k = 0; k < TAIL; k++) {
@@ -381,7 +390,10 @@ function scheduleArrivals() {
     const dir = new THREE.Vector3(rand() - 0.5, rand() * 0.6 - 0.3, rand() - 0.5).normalize().multiplyScalar(4000);
     arrivals.push({ i, start, duration, from: [dir.x, dir.y, dir.z] });
     appear[i] = start + duration;
+    looseNow[i] = 0; // a new capture stays visible: showing what just arrived is its job
   });
+  starGeo.attributes.loose.array.set(looseNow);
+  starGeo.attributes.loose.needsUpdate = true;
   starGeo.attributes.appear.needsUpdate = true;
 }
 
@@ -506,7 +518,7 @@ function fillAnalysis() {
   const t = (i) => G.nodes[i].title;
   const updated = G.generated ? new Date(G.generated).toLocaleString() : "unknown";
   $("overview").textContent =
-    `${G.nodes.length} notes, ${G.links.length} links, ${G.communities.filter((c) => c.size > 1).length} nebulae. ` +
+    `${coreCount()} notes (+${G.nodes.length - coreCount()} journal, sessions and sources), ${G.links.length} links, ${G.communities.filter((c) => c.size > 1).length} nebulae. ` +
     `Updated ${updated}.${G.sample ? " Sample data, not your vault." : ""}`;
   $("communities").replaceChildren(
     ...G.communities.filter((c) => c.size > 1).slice(0, 15).map((c) => item(c.label, () => visitNebula(c.id), communityColor(c.id), c.size)),
@@ -517,11 +529,11 @@ function fillAnalysis() {
     ...(lvm.suggested.length ? lvm.suggested.map((l) => item(`${t(l.s)} ↔ ${t(l.t)}`, () => { showSuggestions(true); select(l.s); })) : [el("li", "none yet")]),
   );
   $("surprising").replaceChildren(
-    ...(lvm.surprising.length ? lvm.surprising.map((l) => item(`${t(l.s)} → ${t(l.t)}`, () => select(l.s))) : [el("li", "needs embeddings")]),
+    ...(lvm.surprising.length ? lvm.surprising.map((l) => item(`${t(l.s)} → ${t(l.t)}`, () => select(l.s))) : [el("li", "not enough links yet")]),
   );
   const loose = orphans(G.nodes, G.neighbors);
   const p = $("orphans");
-  p.replaceChildren(document.createTextNode(loose.length ? `${loose.length} notes without links: ` : "Every note has a link."));
+  p.replaceChildren(document.createTextNode(loose.length ? `${loose.length} ${loose.length === 1 ? "note" : "notes"} without links: ` : "Every note has a link."));
   loose.slice(0, 8).forEach((i, k) => {
     const a = el("a", t(i));
     a.href = "#";
@@ -554,7 +566,7 @@ canvas.addEventListener("pointermove", (e) => {
 function pick() {
   raycaster.setFromCamera(pointer, camera);
   raycaster.params.Points.threshold = camera.position.distanceTo(controls.target) * 0.012 + 2;
-  const hits = raycaster.intersectObject(stars).filter((h) => born[h.index] <= uniforms.uDay.value);
+  const hits = raycaster.intersectObject(stars).filter((h) => born[h.index] <= uniforms.uDay.value && (showLoose || !isLoose(h.index)));
   return hits.length ? hits[0].index : null;
 }
 
@@ -573,7 +585,7 @@ const label = $("label");
 let fixed = []; // { el, kind: "nebula" | "star", id, priority }
 function buildFixedLabels() {
   const layer = $("labels");
-  const small = G.nodes.length <= SMALL_VAULT;
+  const small = coreCount() <= SMALL_VAULT;
   const add = (text, kind, id, priority) => {
     const e = el("div", text, `fixed ${kind}`);
     layer.append(e);
@@ -582,9 +594,12 @@ function buildFixedLabels() {
   for (const c of G.communities) {
     if (c.size >= 2) add(c.label, "nebula", c.id, 1000 + c.size);
   }
-  const order = G.nodes.map((n, i) => i).sort((a, b) => (G.nodes[b].pagerank ?? 0) - (G.nodes[a].pagerank ?? 0));
+  const order = G.nodes.map((n, i) => i).filter((i) => !G.nodes[i].loose).sort((a, b) => (G.nodes[b].pagerank ?? 0) - (G.nodes[a].pagerank ?? 0));
   const stars = small ? order : order.slice(0, TOP_TITLES);
-  stars.forEach((i, rank) => add(G.nodes[i].title, "star", i, 500 - rank));
+  const nebulaNames = new Set(G.communities.filter((c) => c.size >= 2).map((c) => `${c.id}:${c.label}`));
+  stars
+    .filter((i) => !nebulaNames.has(`${G.nodes[i].community}:${G.nodes[i].title}`)) // the nebula already says it
+    .forEach((i, rank) => add(G.nodes[i].title, "star", i, 500 - rank));
   fixed.sort((a, b) => b.priority - a.priority);
 }
 
@@ -605,7 +620,7 @@ function placeFixedLabels() {
       }
     } else {
       const i = f.id;
-      if (born[i] > uniforms.uDay.value || (selected !== null && i !== selected && !G.neighbors[selected].has(i))) show = false;
+      if (born[i] > uniforms.uDay.value || (!showLoose && isLoose(i)) || (selected !== null && i !== selected && !G.neighbors[selected].has(i))) show = false;
       else projected.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
       dy = 14;
     }
@@ -822,7 +837,8 @@ async function main() {
   G = prepare(graph);
   colors = new Map();
   born = birthDays(G.nodes).days.map((d) => (d === null ? NEVER : d));
-  posLinks = linkLayout(G.nodes, G.links, G.communities);
+  looseNow = G.nodes.map((n) => (n.loose ? 1 : 0));
+  posLinks = placeLoose(G.nodes, G.links, linkLayout(G.nodes, G.links, G.communities));
   posMeaning = semanticLayout(G.nodes);
   statsLinks = communityStats(G.nodes, posLinks);
   statsMeaning = communityStats(G.nodes, posMeaning);
@@ -846,6 +862,11 @@ async function main() {
 
   $("view").addEventListener("click", () => setView(view === "links" ? "meaning" : "links"));
   $("suggest").addEventListener("click", () => showSuggestions(!suggestLines.visible));
+  $("loose").addEventListener("click", () => {
+    showLoose = !showLoose;
+    uniforms.uShowLoose.value = showLoose ? 0.8 : 0;
+    $("loose").setAttribute("aria-pressed", String(showLoose));
+  });
   $("tour").addEventListener("click", () => setTour(!touring));
   $("note-close").addEventListener("click", () => select(null));
   let panelShown = !matchMedia("(max-width: 720px)").matches; // closed by default on phones

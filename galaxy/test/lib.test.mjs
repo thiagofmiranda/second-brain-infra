@@ -44,8 +44,7 @@ test("links versus meaning", () => {
   const g = prepare(tiny);
   const pos = semanticLayout(g.nodes, { scale: 1 });
   const r = linksVersusMeaning(g, pos);
-  assert.equal(r.surprising.length, 1);
-  assert.equal(r.surprising[0].distance, 2);
+  assert.equal(r.surprising.length, 0); // too few links to call any of them surprising
   assert.equal(r.suggested[0].score, 0.7);
 });
 
@@ -72,4 +71,20 @@ test("the sample graph has the brain-core graph.json shape", () => {
     for (const k of ["id", "title", "type", "community", "degree", "pagerank", "betweenness", "created"]) assert.ok(k in n, k);
   }
   assert.ok(sample.communities.length > 3);
+});
+
+test("loose notes sit next to what they link to, or far out", async () => {
+  const { placeLoose } = await import("../public/lib/layout.js");
+  const g = prepare({
+    nodes: [
+      { id: "wiki/a.md", title: "A", community: 0 },
+      { id: "journal/2026-01-01.md", title: "J", community: -1 },
+      { id: "index.md", title: "Index" },
+    ],
+    links: [{ source: "journal/2026-01-01.md", target: "wiki/a.md" }],
+  });
+  assert.deepEqual(g.nodes.map((n) => n.loose), [false, true, true]);
+  const pos = placeLoose(g.nodes, g.links, new Float32Array([100, 0, 0, 0, 0, 0, 0, 0, 0]));
+  assert.ok(Math.hypot(pos[3] - 100, pos[4], pos[5]) <= 46);
+  assert.ok(Math.hypot(pos[6], pos[7], pos[8]) > 150);
 });

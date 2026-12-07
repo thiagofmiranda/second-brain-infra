@@ -147,13 +147,16 @@ def test_export_graph(brain, settings):
     assert {"id", "title", "type", "community", "degree", "pagerank", "betweenness", "created"} <= set(
         nodes["index.md"])
     assert not any(link["target"].endswith("not-a-link") for link in data["links"])
-    # index.md links the two halves of the toy vault, so it is the bridge.
-    assert max(data["nodes"], key=lambda n: n["betweenness"])["id"] in {"index.md", "wiki/concepts/sqlite.md"}
+    # index.md is the catalog: loose, outside communities and betweenness.
+    assert nodes["index.md"].get("loose") and nodes["index.md"]["community"] == -1
+    assert nodes["index.md"]["betweenness"] == 0 and nodes["raw/inbox/2026-12-06-web.md"].get("loose")
+    assert not nodes["wiki/concepts/sqlite.md"].get("loose")
     assert nodes["raw/inbox/2026-12-06-web.md"]["created"] == "2026-12-06"
     sem = [n["semantic"] for n in data["nodes"] if "semantic" in n]
     assert sem and all(len(p) == 3 and all(-1 <= x <= 1 for x in p) for p in sem)
     sizes = [c["size"] for c in data["communities"]]
-    assert sizes == sorted(sizes, reverse=True) and sum(sizes) == len(data["nodes"])
+    assert sizes == sorted(sizes, reverse=True)
+    assert sum(sizes) == sum(1 for n in data["nodes"] if not n.get("loose"))
     assert all(c["top"][0] in nodes for c in data["communities"])
 
 
