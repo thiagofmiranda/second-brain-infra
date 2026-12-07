@@ -9,7 +9,7 @@
     "sample": "node scripts/make-sample.mjs",
     "preview": "node scripts/vendor.mjs && node scripts/preview.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.mjs && vitest run",
+    "test": "node --test test/*.test.mjs && vitest run .test.ts",
     "deploy": "node scripts/vendor.mjs && wrangler deploy"
   },
   "dependencies": {

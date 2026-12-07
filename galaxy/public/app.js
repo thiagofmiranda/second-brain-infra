@@ -53,7 +53,7 @@ controls.autoRotateSpeed = 0.25;
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 1.05, 0.55, 0.08);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.5, 0.2);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -154,7 +154,7 @@ function buildStars() {
   const bornAttr = new Float32Array(n), appear = new Float32Array(n), focus = new Float32Array(n).fill(1);
   const white = new THREE.Color(1, 1, 1);
   G.nodes.forEach((node, i) => {
-    size[i] = 3 + Math.sqrt((node.pagerank ?? 0) / maxPr) * 13;
+    size[i] = 6 + Math.sqrt((node.pagerank ?? 0) / maxPr) * 18;
     phase[i] = rand() * 100;
     const c = communityColor(node.community).clone().lerp(white, 0.35);
     col.set([c.r, c.g, c.b], i * 3);
@@ -227,6 +227,7 @@ function updateLines(lines, pos) {
 
 // ------------------------------------------------------------------ nebulae
 
+const NEBULA_OPACITY = 0.028;
 const nebulae = new Map(); // community id -> { points, material, members }
 function buildNebulae() {
   const rand = rng(11);
@@ -236,7 +237,7 @@ function buildNebulae() {
   };
   for (const c of G.communities) {
     if (c.size < 2) continue;
-    const count = Math.min(700, Math.max(60, c.size * 14));
+    const count = Math.min(260, Math.max(40, c.size * 6));
     const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
     const base = communityColor(c.id);
     const tint = new THREE.Color();
@@ -253,7 +254,7 @@ function buildNebulae() {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     const material = new THREE.PointsMaterial({
-      size: 1, map: glow, vertexColors: true, transparent: true, opacity: 0.09,
+      size: 1, map: glow, vertexColors: true, transparent: true, opacity: NEBULA_OPACITY,
       depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
     });
     const points = new THREE.Points(geo, material);
@@ -273,14 +274,14 @@ function placeNebulae(mix) {
     neb.points.position.set(...center);
     const s = Math.max(spread * 1.25, 14);
     neb.points.scale.setScalar(s);
-    neb.material.size = s * 0.9;
+    neb.material.size = s * 1.8;
   }
 }
 
 function nebulaVisibility(day) {
   for (const neb of nebulae.values()) {
     const shown = neb.members.filter((i) => born[i] <= day).length / neb.members.length;
-    neb.material.opacity = 0.09 * shown * (selected === null ? 1 : 0.5);
+    neb.material.opacity = NEBULA_OPACITY * shown * (selected === null ? 1 : 0.5);
   }
 }
 
@@ -402,6 +403,15 @@ function setView(next) {
   mixTo = next === "meaning" ? 1 : 0;
   mixStart = performance.now();
   $("view").textContent = next === "meaning" ? "View: meaning" : "View: links";
+  overview(next === "meaning" ? statsMeaning : statsLinks);
+}
+
+/** Flies back to where the whole layout fits on screen. */
+function overview(stats, duration = 1800) {
+  const all = [...stats.values()];
+  const center = [0, 1, 2].map((k) => all.reduce((s, x) => s + x.center[k] * x.count, 0) / all.reduce((s, x) => s + x.count, 0));
+  const radius = Math.max(...all.map((s) => Math.hypot(...s.center.map((v, k) => v - center[k])) + s.spread), 150);
+  flyTo(center, radius * 2.1, duration);
 }
 
 // ------------------------------------------------------------------ camera moves
@@ -748,7 +758,7 @@ async function main() {
   backgroundStars();
   buildNebulae();
   buildStars();
-  linkLines = buildLines(G.links, 0.22);
+  linkLines = buildLines(G.links, 0.07);
   suggestLines = buildLines(G.suggested, 0.5, new THREE.Color(0.55, 0.95, 1.0));
   suggestLines.visible = false;
   buildComets();
@@ -757,9 +767,8 @@ async function main() {
   setupTimeline();
   fillAnalysis();
 
-  const radius = Math.max(...[...statsLinks.values()].map((s) => Math.hypot(...s.center) + s.spread), 200);
-  camera.position.set(radius * 0.9, radius * 0.55, radius * 1.6);
-  controls.target.set(0, 0, 0);
+  camera.position.set(0.5, 0.3, 0.9).multiplyScalar(4000);
+  overview(statsLinks, 2600); // a slow approach from deep space
   if (!G.nodes.some((n) => n.semantic)) $("view").disabled = true;
 
   $("view").addEventListener("click", () => setView(view === "links" ? "meaning" : "links"));
@@ -778,6 +787,7 @@ async function main() {
   addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLInputElement) return;
     if (e.key === "Escape") select(null);
+    if (e.key === "Home") overview(view === "meaning" ? statsMeaning : statsLinks);
     if (e.key === "/") { e.preventDefault(); $("search").focus(); }
   });
 

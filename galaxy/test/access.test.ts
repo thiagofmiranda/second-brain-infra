@@ -17,7 +17,7 @@ beforeAll(async () => {
     true,
     ["sign", "verify"],
   )) as CryptoKeyPair;
-  jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1" } as JsonWebKey;
+  jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1" } as unknown as JsonWebKey;
 });
 
 async function token(claims: Record<string, unknown>, header: Record<string, unknown> = { alg: "RS256", kid: "k1" }) {

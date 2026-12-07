@@ -69,11 +69,13 @@ export function growth(nodes) {
   return { weeks, first, last };
 }
 
-/** Notes that hold separate parts together: highest betweenness first. */
+const LOOSE = /^(raw|journal|sessions)\//; // journal, inbox and checkpoints link widely by nature
+
+/** Notes that hold separate parts together: highest betweenness first (journal and inbox left out). */
 export function bridges(nodes, limit = 10) {
   return nodes
     .map((n, i) => ({ i, score: n.betweenness ?? 0 }))
-    .filter((b) => b.score > 0)
+    .filter((b) => b.score > 0 && !LOOSE.test(nodes[b.i].id))
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
@@ -82,7 +84,7 @@ export function bridges(nodes, limit = 10) {
 export function orphans(nodes, neighbors) {
   return nodes
     .map((n, i) => i)
-    .filter((i) => neighbors[i].size === 0 && !/^(raw|journal|sessions)\//.test(nodes[i].id));
+    .filter((i) => neighbors[i].size === 0 && !LOOSE.test(nodes[i].id));
 }
 
 /**

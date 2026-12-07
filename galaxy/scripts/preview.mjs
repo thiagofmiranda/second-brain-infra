@@ -3,7 +3,7 @@
 // (e.g. the output of `brain-core graph`). Listens on localhost only.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, normalize, resolve, sep } from "node:path";
+import { extname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../public/", import.meta.url));
@@ -15,13 +15,16 @@ createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
   try {
     if (path === "/graph.json") {
+      const body = await readFile(graphFile);
       res.writeHead(200, { "Content-Type": types[".json"], "Cache-Control": "no-store" });
-      return res.end(await readFile(graphFile));
+      return res.end(body);
     }
-    const file = resolve(root, normalize("." + (path.endsWith("/") ? path + "index.html" : path)));
-    if (!file.startsWith(root.replace(/[\/]$/, "") + sep)) throw new Error("outside");
+    const file = resolve(root, "." + (path.endsWith("/") ? path + "index.html" : path));
+    const rel = relative(root, file);
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("outside");
+    const body = await readFile(file);
     res.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream" });
-    res.end(await readFile(file));
+    res.end(body);
   } catch {
     res.writeHead(404).end("not found");
   }
