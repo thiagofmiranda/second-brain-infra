@@ -72,6 +72,17 @@ aside li .n { color: var(--muted); font-size: 12px; margin-left: 4px; }
 #note dd { margin: 0; }
 #note-close { position: absolute; top: 10px; right: 10px; padding: 0 9px; font-size: 18px; }
 
+#settings { right: 12px; z-index: 2; }
+#settings[hidden] { display: none; }
+#settings .kicker { margin: 16px 0 0; color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+#settings .hint { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+#settings-close { position: absolute; top: 10px; right: 10px; padding: 0 9px; font-size: 18px; }
+#settings-toggle { padding: 4px 11px; font-size: 16px; line-height: 1.2; }
+.setting { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 6px 0 2px; font-size: 13px; }
+.setting output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.setting input { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; accent-color: var(--accent); }
+#settings-reset { margin-top: 16px; width: 100%; }
+
 #timeline {
   position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 12px; align-items: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 14px;

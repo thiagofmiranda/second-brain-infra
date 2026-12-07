@@ -88,3 +88,30 @@ test("loose notes sit next to what they link to, or far out", async () => {
   assert.ok(Math.hypot(pos[3] - 100, pos[4], pos[5]) <= 46);
   assert.ok(Math.hypot(pos[6], pos[7], pos[8]) > 150);
 });
+
+import * as settings from "../public/lib/settings.js";
+
+test("settings: defaults, reduced motion, clamping and unknown keys", () => {
+  const d = settings.defaults();
+  assert.equal(d.rotate, 0.25);
+  assert.equal(settings.defaults(true).rotate, 0);
+  assert.equal(settings.defaults(true).glow, d.glow);
+  const s = settings.sanitize({ glow: 99, comets: 12.4, links: "0.3", evil: 1, starSize: Number.NaN });
+  assert.equal(s.glow, 3);
+  assert.equal(s.comets, 12);
+  assert.equal(s.links, d.links);
+  assert.equal(s.starSize, d.starSize);
+  assert.ok(!("evil" in s));
+});
+
+test("settings: load and save through a storage object, bad JSON falls back", () => {
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  assert.deepEqual(settings.load(storage), settings.defaults());
+  settings.save(storage, { ...settings.defaults(), glow: 1.5 });
+  assert.equal(settings.load(storage).glow, 1.5);
+  mem.set(settings.STORAGE_KEY, "{not json");
+  assert.deepEqual(settings.load(storage), settings.defaults());
+  settings.clear(storage);
+  assert.equal(mem.size, 0);
+});

@@ -27,6 +27,7 @@
       <button id="suggest" aria-pressed="false" title="Show notes close in meaning that have no link">Suggestions</button>
       <button id="tour" aria-pressed="false" title="Fly through the nebulae">Tour</button>
       <button id="panel-toggle" aria-pressed="true" title="Analysis panel">Analysis</button>
+      <button id="settings-toggle" aria-pressed="false" aria-label="Settings" title="Settings">&#9881;</button>
     </div>
   </header>
 
@@ -64,6 +65,14 @@
     <dl id="note-stats"></dl>
     <h3>Linked notes</h3>
     <ul id="note-links"></ul>
+  </aside>
+
+  <aside id="settings" hidden aria-label="Settings">
+    <button id="settings-close" aria-label="Close settings">×</button>
+    <p class="kicker">Settings</p>
+    <p class="hint">Saved in this browser only.</p>
+    <div id="settings-body"></div>
+    <button id="settings-reset">Reset to defaults</button>
   </aside>
 
   <footer id="timeline">

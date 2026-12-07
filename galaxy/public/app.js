@@ -9,13 +9,14 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { bridges, birthDays, dayLabel, growth, linksVersusMeaning, orphans, prepare, searchTitles } from "./lib/analysis.js";
 import { communityStats, linkLayout, placeLoose, rng, semanticLayout } from "./lib/layout.js";
+import * as settings from "./lib/settings.js";
 
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const NEVER = -1e9; // birth day of notes without a creation date: always there
 const SMALL_VAULT = 40;
 const coreCount = () => G.nodes.filter((n) => !n.loose).length; // up to this many notes, every star gets its title and every group a nebula
-const TOP_TITLES = 8; // in bigger vaults, only the most important notes keep a visible title
+const S = settings.load(globalThis.localStorage, reducedMotion); // interface settings (gear panel), saved in this browser
 
 // ------------------------------------------------------------------ data
 
@@ -51,12 +52,12 @@ const camera = new THREE.PerspectiveCamera(55, 1, 1, 40000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.autoRotate = !reducedMotion;
-controls.autoRotateSpeed = 0.25;
+controls.autoRotate = S.rotate > 0;
+controls.autoRotateSpeed = S.rotate;
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.5, 0.2);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), S.glow, S.glowRadius, S.glowThreshold);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -89,6 +90,7 @@ function glowTexture(size = 128) {
 }
 const glow = glowTexture();
 
+let backgroundMaterial;
 function backgroundStars() {
   const rand = rng(99);
   const n = 5000;
@@ -100,8 +102,8 @@ function backgroundStars() {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({ size: 1.4, sizeAttenuation: false, color: 0x8890b0, transparent: true, opacity: 0.7 });
-  scene.add(new THREE.Points(geo, mat));
+  backgroundMaterial = new THREE.PointsMaterial({ size: 1.4, sizeAttenuation: false, color: 0x8890b0, transparent: true, opacity: S.background });
+  scene.add(new THREE.Points(geo, backgroundMaterial));
 }
 
 // ------------------------------------------------------------------ stars
@@ -111,6 +113,9 @@ const uniforms = {
   uDay: { value: 0 },
   uPixel: { value: renderer.getPixelRatio() },
   uShowLoose: { value: 0 }, // journal, checkpoints, raw sources, index: hidden until asked for
+  uStarSize: { value: S.starSize },
+  uTwinkle: { value: S.twinkle },
+  uBrightness: { value: S.brightness },
 };
 let showLoose = false;
 const isLoose = (i) => looseNow[i] === 1;
@@ -125,6 +130,7 @@ const starMaterial = new THREE.ShaderMaterial({
     attribute float size; attribute float phase; attribute float born; attribute float appear; attribute float focus;
     attribute float loose; attribute vec3 color;
     uniform float uTime; uniform float uDay; uniform float uPixel; uniform float uShowLoose;
+    uniform float uStarSize; uniform float uTwinkle; uniform float uBrightness;
     varying vec3 vColor; varying float vAlpha;
     void main() {
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -134,9 +140,10 @@ const starMaterial = new THREE.ShaderMaterial({
       shown *= step(0.0, since);
       float flash = born < -1e8 ? 0.0 : step(0.0, age) * (1.0 - smoothstep(0.0, 12.0, age));
       flash = max(flash, appear > 0.0 ? step(0.0, since) * (1.0 - smoothstep(0.0, 2.5, since)) * 2.0 : 0.0);
-      float twinkle = 0.82 + 0.18 * sin(uTime * 1.7 + phase) * sin(uTime * 0.63 + phase * 2.1);
-      gl_PointSize = size * twinkle * (1.0 + flash) * uPixel * (320.0 / -mv.z);
-      vColor = color * (1.0 + flash * 0.8);
+      float amp = min(0.18 * uTwinkle, 0.45);
+      float twinkle = 1.0 - amp + amp * sin(uTime * 1.7 + phase) * sin(uTime * 0.63 + phase * 2.1);
+      gl_PointSize = size * uStarSize * twinkle * (1.0 + flash) * uPixel * (320.0 / -mv.z);
+      vColor = color * uBrightness * (1.0 + flash * 0.8);
       vAlpha = shown * focus * mix(1.0, uShowLoose, loose);
       gl_Position = projectionMatrix * mv;
     }`,
@@ -292,13 +299,13 @@ function placeNebulae(mix) {
 function nebulaVisibility(day) {
   for (const neb of nebulae.values()) {
     const shown = neb.members.filter((i) => born[i] <= day).length / neb.members.length;
-    neb.material.opacity = NEBULA_OPACITY * shown * (selected === null ? 1 : 0.5);
+    neb.material.opacity = NEBULA_OPACITY * S.nebula * shown * (selected === null ? 1 : 0.5);
   }
 }
 
 // ------------------------------------------------------------------ comets
 
-const COMETS = reducedMotion ? 0 : 36, TAIL = 7;
+const MAX_COMETS = 80, TAIL = 7;
 let cometGeo, comets = [];
 const cometMaterial = new THREE.ShaderMaterial({
   uniforms,
@@ -323,7 +330,7 @@ const cometMaterial = new THREE.ShaderMaterial({
 });
 
 function buildComets() {
-  const total = (COMETS + 12) * TAIL; // spare slots for inbox arrivals
+  const total = (MAX_COMETS + 12) * TAIL; // spare slots for inbox arrivals
   cometGeo = new THREE.BufferGeometry();
   cometGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(total * 3), 3));
   cometGeo.setAttribute("alpha", new THREE.BufferAttribute(new Float32Array(total), 1));
@@ -331,7 +338,7 @@ function buildComets() {
   pts.frustumCulled = false;
   scene.add(pts);
   const rand = rng(3);
-  for (let i = 0; i < COMETS; i++) comets.push({ link: null, t: rand(), speed: 0, rand });
+  for (let i = 0; i < MAX_COMETS; i++) comets.push({ link: null, t: rand(), speed: 0, rand });
 }
 
 const cometRand = rng(17);
@@ -351,7 +358,7 @@ function stepComets(dt, pos, day) {
     slot++;
   };
   if (G.links.length) {
-    for (const c of comets) {
+    for (const c of comets.slice(0, S.comets)) {
       if (!c.link || c.t >= 1) {
         const l = G.links[Math.floor(cometRand() * G.links.length)];
         c.link = visible(l) ? l : null;
@@ -360,7 +367,7 @@ function stepComets(dt, pos, day) {
         if (cometRand() < 0.5 && c.link) c.link = { s: c.link.t, t: c.link.s };
       }
       if (!c.link) { slot++; continue; }
-      c.t += dt * c.speed;
+      c.t += dt * c.speed * S.cometSpeed;
       draw(pos.subarray(c.link.s * 3, c.link.s * 3 + 3), pos.subarray(c.link.t * 3, c.link.t * 3 + 3), Math.min(c.t, 1), 0.8);
     }
   }
@@ -431,7 +438,7 @@ function overview(stats, duration = 1800) {
 // ------------------------------------------------------------------ camera moves
 
 let flight = null;
-function flyTo(target, distance, duration = 1400) {
+function flyTo(target, distance, duration = S.flight * 1000) {
   const dir = camera.position.clone().sub(controls.target).normalize();
   flight = {
     fromPos: camera.position.clone(), fromTarget: controls.target.clone(),
@@ -585,6 +592,8 @@ const label = $("label");
 let fixed = []; // { el, kind: "nebula" | "star", id, priority }
 function buildFixedLabels() {
   const layer = $("labels");
+  layer.replaceChildren();
+  fixed = [];
   const small = coreCount() <= SMALL_VAULT;
   const add = (text, kind, id, priority) => {
     const e = el("div", text, `fixed ${kind}`);
@@ -592,10 +601,10 @@ function buildFixedLabels() {
     fixed.push({ el: e, kind, id, priority });
   };
   for (const c of G.communities) {
-    if (c.size >= 2) add(c.label, "nebula", c.id, 1000 + c.size);
+    if (c.size >= 2 && S.nebulaNames) add(c.label, "nebula", c.id, 1000 + c.size);
   }
   const order = G.nodes.map((n, i) => i).filter((i) => !G.nodes[i].loose).sort((a, b) => (G.nodes[b].pagerank ?? 0) - (G.nodes[a].pagerank ?? 0));
-  const stars = small ? order : order.slice(0, TOP_TITLES);
+  const stars = small ? order : order.slice(0, S.titles);
   const nebulaNames = new Set(G.communities.filter((c) => c.size >= 2).map((c) => `${c.id}:${c.label}`));
   stars
     .filter((i) => !nebulaNames.has(`${G.nodes[i].community}:${G.nodes[i].title}`)) // the nebula already says it
@@ -667,7 +676,7 @@ function setTour(on) {
 }
 function stepTour(now) {
   if (!touring) {
-    if (!reducedMotion && now - idleSince > 90000) setTour(true);
+    if (S.idleTour > 0 && now - idleSince > S.idleTour * 1000) setTour(true);
     return;
   }
   const list = G.communities.filter((c) => c.size > 1).slice(0, 10);
@@ -745,7 +754,7 @@ function setupTimeline() {
     $("play").textContent = playing ? "❚❚" : "▶";
     if (playing) {
       if (uniforms.uDay.value >= lastDay) setDay(firstDay);
-      playStart = performance.now() - ((uniforms.uDay.value - firstDay) / Math.max(lastDay - firstDay, 1)) * 20000;
+      playStart = performance.now() - ((uniforms.uDay.value - firstDay) / Math.max(lastDay - firstDay, 1)) * S.playSeconds * 1000;
     }
   });
   setDay(lastDay);
@@ -753,7 +762,7 @@ function setupTimeline() {
 
 function stepTimeline(now) {
   if (!playing) return;
-  const t = Math.min(1, (now - playStart) / 20000);
+  const t = Math.min(1, (now - playStart) / (S.playSeconds * 1000));
   setDay(Math.round(firstDay + t * (lastDay - firstDay)));
   if (t >= 1) { playing = false; $("play").textContent = "▶"; }
 }
@@ -791,6 +800,67 @@ $("search").addEventListener("keydown", (e) => {
   renderResults();
 });
 
+// ------------------------------------------------------------------ settings panel
+
+function applySettings(key) {
+  controls.autoRotate = S.rotate > 0;
+  controls.autoRotateSpeed = S.rotate;
+  bloom.strength = S.glow;
+  bloom.radius = S.glowRadius;
+  bloom.threshold = S.glowThreshold;
+  uniforms.uStarSize.value = S.starSize;
+  uniforms.uTwinkle.value = S.twinkle;
+  uniforms.uBrightness.value = S.brightness;
+  backgroundMaterial.opacity = S.background;
+  linkLines.material.uniforms.uOpacity.value = S.links;
+  suggestLines.material.uniforms.uOpacity.value = S.suggestions;
+  nebulaVisibility(uniforms.uDay.value);
+  if (key === undefined || key === "titles" || key === "nebulaNames") buildFixedLabels();
+}
+
+function setupSettings() {
+  const body = $("settings-body");
+  const inputs = new Map();
+  const show = (s, v) => (s.step >= 1 ? String(v) : v.toFixed(s.step < 0.1 ? 2 : 1));
+  let group = null;
+  for (const s of settings.SETTINGS) {
+    if (s.group !== group) {
+      group = s.group;
+      body.append(el("h2", group));
+    }
+    const row = el("label", undefined, "setting");
+    const name = el("span", s.label);
+    const out = el("output", show(s, S[s.key]));
+    const input = document.createElement("input");
+    Object.assign(input, { type: "range", min: String(s.min), max: String(s.max), step: String(s.step), value: String(S[s.key]) });
+    input.addEventListener("input", () => {
+      S[s.key] = Number(input.value);
+      out.textContent = show(s, S[s.key]);
+      applySettings(s.key);
+      settings.save(globalThis.localStorage, S);
+    });
+    inputs.set(s.key, { input, out, s });
+    row.append(name, out, input);
+    body.append(row);
+  }
+  $("settings-reset").addEventListener("click", () => {
+    Object.assign(S, settings.defaults(reducedMotion));
+    settings.clear(globalThis.localStorage);
+    for (const { input, out, s } of inputs.values()) {
+      input.value = String(S[s.key]);
+      out.textContent = show(s, S[s.key]);
+    }
+    applySettings();
+  });
+  const setOpen = (on) => {
+    $("settings").hidden = !on;
+    $("settings-toggle").setAttribute("aria-pressed", String(on));
+  };
+  $("settings-toggle").addEventListener("click", () => setOpen($("settings").hidden));
+  $("settings-close").addEventListener("click", () => setOpen(false));
+  return setOpen;
+}
+
 // ------------------------------------------------------------------ main loop
 
 const clock = new THREE.Clock();
@@ -804,11 +874,11 @@ function frame(now) {
     if (t >= 1) mix = mixTo;
     applyMix(mix);
   }
-  for (const neb of nebulae.values()) neb.points.rotation.y += neb.spin * dt;
+  for (const neb of nebulae.values()) neb.points.rotation.y += neb.spin * S.spin * dt;
   stepTimeline(now);
   stepTour(now);
   stepFlight(now);
-  if (COMETS || arrivals.length) stepComets(dt, current(), uniforms.uDay.value);
+  stepComets(dt, current(), uniforms.uDay.value);
   controls.update();
   if (!touring && pointerMoved) {
     pointerMoved = false;
@@ -846,8 +916,8 @@ async function main() {
   backgroundStars();
   buildNebulae();
   buildStars();
-  linkLines = buildLines(G.links, 0.07);
-  suggestLines = buildLines(G.suggested, 0.5, new THREE.Color(0.55, 0.95, 1.0));
+  linkLines = buildLines(G.links, S.links);
+  suggestLines = buildLines(G.suggested, S.suggestions, new THREE.Color(0.55, 0.95, 1.0));
   suggestLines.visible = false;
   buildComets();
   applyMix(0);
@@ -869,6 +939,7 @@ async function main() {
   });
   $("tour").addEventListener("click", () => setTour(!touring));
   $("note-close").addEventListener("click", () => select(null));
+  const setSettingsOpen = setupSettings();
   let panelShown = !matchMedia("(max-width: 720px)").matches; // closed by default on phones
   const setPanel = (on) => {
     panelShown = on;
@@ -880,7 +951,7 @@ async function main() {
   $("panel-toggle").addEventListener("click", () => setPanel(!panelShown));
   addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLInputElement) return;
-    if (e.key === "Escape") select(null);
+    if (e.key === "Escape") { if (!$("settings").hidden) setSettingsOpen(false); else select(null); }
     if (e.key === "Home") overview(view === "meaning" ? statsMeaning : statsLinks);
     if (e.key === "/") { e.preventDefault(); $("search").focus(); }
   });
