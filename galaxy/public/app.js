@@ -13,6 +13,8 @@ import { communityStats, linkLayout, rng, semanticLayout } from "./lib/layout.js
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const NEVER = -1e9; // birth day of notes without a creation date: always there
+const SMALL_VAULT = 40; // up to this many notes, every star gets its title and every group a nebula
+const TOP_TITLES = 8; // in bigger vaults, only the most important notes keep a visible title
 
 // ------------------------------------------------------------------ data
 
@@ -154,7 +156,7 @@ function buildStars() {
   const bornAttr = new Float32Array(n), appear = new Float32Array(n), focus = new Float32Array(n).fill(1);
   const white = new THREE.Color(1, 1, 1);
   G.nodes.forEach((node, i) => {
-    size[i] = 6 + Math.sqrt((node.pagerank ?? 0) / maxPr) * 18;
+    size[i] = (n <= SMALL_VAULT ? 11 : 6) + Math.sqrt((node.pagerank ?? 0) / maxPr) * 18;
     phase[i] = rand() * 100;
     const c = communityColor(node.community).clone().lerp(white, 0.35);
     col.set([c.r, c.g, c.b], i * 3);
@@ -236,7 +238,7 @@ function buildNebulae() {
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   };
   for (const c of G.communities) {
-    if (c.size < 2) continue;
+    if (c.size < 2 && G.nodes.length > SMALL_VAULT) continue;
     const count = Math.min(260, Math.max(40, c.size * 6));
     const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
     const base = communityColor(c.id);
@@ -410,7 +412,7 @@ function setView(next) {
 function overview(stats, duration = 1800) {
   const all = [...stats.values()];
   const center = [0, 1, 2].map((k) => all.reduce((s, x) => s + x.center[k] * x.count, 0) / all.reduce((s, x) => s + x.count, 0));
-  const radius = Math.max(...all.map((s) => Math.hypot(...s.center.map((v, k) => v - center[k])) + s.spread), 150);
+  const radius = Math.max(...all.map((s) => Math.hypot(...s.center.map((v, k) => v - center[k])) + s.spread), 80);
   flyTo(center, radius * 2.1, duration);
 }
 
@@ -564,6 +566,69 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 const label = $("label");
+
+// ------------------------------------------------------------------ fixed labels
+// Nebula names and the titles of the most important notes stay on screen. Drawn greedily by
+// priority; a label that would overlap one already placed is skipped for that frame.
+let fixed = []; // { el, kind: "nebula" | "star", id, priority }
+function buildFixedLabels() {
+  const layer = $("labels");
+  const small = G.nodes.length <= SMALL_VAULT;
+  const add = (text, kind, id, priority) => {
+    const e = el("div", text, `fixed ${kind}`);
+    layer.append(e);
+    fixed.push({ el: e, kind, id, priority });
+  };
+  for (const c of G.communities) {
+    if (c.size >= 2) add(c.label, "nebula", c.id, 1000 + c.size);
+  }
+  const order = G.nodes.map((n, i) => i).sort((a, b) => (G.nodes[b].pagerank ?? 0) - (G.nodes[a].pagerank ?? 0));
+  const stars = small ? order : order.slice(0, TOP_TITLES);
+  stars.forEach((i, rank) => add(G.nodes[i].title, "star", i, 500 - rank));
+  fixed.sort((a, b) => b.priority - a.priority);
+}
+
+const projected = new THREE.Vector3();
+function placeFixedLabels() {
+  const placed = [];
+  const stats = view === "meaning" ? statsMeaning : statsLinks;
+  const p = current();
+  const camDist = camera.position.distanceTo(controls.target);
+  for (const f of fixed) {
+    let show = true, dy = 0;
+    if (f.kind === "nebula") {
+      const s = stats.get(f.id);
+      if (!s || touring) show = false;
+      else {
+        projected.set(...s.center);
+        dy = -18;
+      }
+    } else {
+      const i = f.id;
+      if (born[i] > uniforms.uDay.value || (selected !== null && i !== selected && !G.neighbors[selected].has(i))) show = false;
+      else projected.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+      dy = 14;
+    }
+    if (show) {
+      const depth = projected.distanceTo(camera.position);
+      projected.project(camera);
+      show = projected.z < 1 && Math.abs(projected.x) < 1.05 && Math.abs(projected.y) < 1.05;
+      if (show) {
+        const x = (projected.x * 0.5 + 0.5) * innerWidth, y = (-projected.y * 0.5 + 0.5) * innerHeight + dy;
+        const w = f.el.textContent.length * (f.kind === "nebula" ? 8 : 6.5) + 10, h = f.kind === "nebula" ? 20 : 16;
+        const box = { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 };
+        show = !placed.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
+        if (show) {
+          placed.push(box);
+          f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+          // Far away labels fade so the nearest ones read first.
+          f.el.style.opacity = String(Math.max(0.35, Math.min(1, (camDist * 1.6) / depth)));
+        }
+      }
+    }
+    f.el.hidden = !show;
+  }
+}
 function showLabel(text, x, y, nebula = false) {
   label.hidden = false;
   label.textContent = text;
@@ -575,6 +640,10 @@ function showLabel(text, x, y, nebula = false) {
 // ------------------------------------------------------------------ tour
 
 let touring = false, tourIndex = 0, tourNext = 0, idleSince = performance.now();
+function fixedHoverHide(i) {
+  for (const f of fixed) if (f.kind === "star" && f.id === i) f.el.hidden = true; // the hover label shows it
+}
+
 function setTour(on) {
   touring = on;
   $("tour").setAttribute("aria-pressed", String(on));
@@ -728,11 +797,14 @@ function frame(now) {
   controls.update();
   if (!touring && pointerMoved) {
     pointerMoved = false;
+    if (hovered !== null) fixedHoverHide(hovered);
     hovered = pick();
     if (hovered !== null) showLabel(G.nodes[hovered].title, lastPointer.x, lastPointer.y);
     else label.hidden = true;
     canvas.style.cursor = hovered !== null ? "pointer" : "";
   }
+  placeFixedLabels();
+  if (hovered !== null) fixedHoverHide(hovered);
   composer.render();
   requestAnimationFrame(frame);
 }
@@ -766,6 +838,7 @@ async function main() {
   scheduleArrivals();
   setupTimeline();
   fillAnalysis();
+  buildFixedLabels();
 
   camera.position.set(0.5, 0.3, 0.9).multiplyScalar(4000);
   overview(statsLinks, 2600); // a slow approach from deep space

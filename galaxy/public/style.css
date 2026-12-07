@@ -89,6 +89,11 @@ aside li .n { color: var(--muted); font-size: 12px; margin-left: 4px; }
 }
 #label.nebula { font-size: 18px; letter-spacing: .06em; background: none; border: none; text-shadow: 0 0 12px #000; }
 
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.fixed { position: absolute; left: 0; top: 0; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 2px #000; will-change: transform; }
+.fixed.star { font-size: 12px; color: rgba(230, 235, 255, 0.85); }
+.fixed.nebula { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: rgba(170, 200, 255, 0.75); }
+
 @media (max-width: 720px) {
   #analysis { display: none; }
   #analysis.shown { display: block; }

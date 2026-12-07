@@ -39,7 +39,7 @@ export function communityCenters(communities, radius) {
 export function linkLayout(nodes, links, communities, { iterations = 220, seed = 42 } = {}) {
   const rand = rng(seed);
   const n = nodes.length;
-  const radius = 140 + 28 * Math.sqrt(n);
+  const radius = 40 + 30 * Math.sqrt(n); // small vaults stay close together
   const centers = communityCenters(communities, radius);
   const pos = new Float32Array(n * 3);
   const vel = new Float32Array(n * 3);
@@ -94,7 +94,7 @@ export function linkLayout(nodes, links, communities, { iterations = 220, seed =
 export function semanticLayout(nodes, { scale = null, seed = 7 } = {}) {
   const rand = rng(seed);
   const n = nodes.length;
-  const s = scale ?? 160 + 30 * Math.sqrt(n);
+  const s = scale ?? 60 + 30 * Math.sqrt(n);
   const sums = new Map();
   for (const node of nodes) {
     if (!node.semantic) continue;
