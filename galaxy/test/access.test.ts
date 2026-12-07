@@ -1,0 +1,78 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { verifyAccessJwt } from "../src/access";
+import worker, { type Env } from "../src/worker";
+
+const TEAM = "team.cloudflareaccess.com";
+const AUD = "aud-tag";
+const enc = new TextEncoder();
+const b64url = (b: Uint8Array | string) =>
+  btoa(typeof b === "string" ? b : String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+let pair: CryptoKeyPair;
+let jwk: JsonWebKey;
+
+beforeAll(async () => {
+  pair = (await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  )) as CryptoKeyPair;
+  jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1" } as JsonWebKey;
+});
+
+async function token(claims: Record<string, unknown>, header: Record<string, unknown> = { alg: "RS256", kid: "k1" }) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = { iss: `https://${TEAM}`, aud: [AUD], email: "Me@Example.com", exp: now + 600, ...claims };
+  const unsigned = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(body))}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, enc.encode(unsigned)));
+  return `${unsigned}.${b64url(sig)}`;
+}
+
+const check = () => ({
+  teamDomain: TEAM,
+  audience: AUD,
+  emails: ["me@example.com"],
+  keys: async (kid: string) => (kid === "k1" ? jwk : undefined),
+});
+
+describe("verifyAccessJwt", () => {
+  it("accepts a good token", async () => {
+    expect(await verifyAccessJwt(await token({}), check())).toEqual({ email: "me@example.com" });
+  });
+
+  it.each([
+    [{ iss: "https://other.cloudflareaccess.com" }, "wrong issuer"],
+    [{ aud: ["other"] }, "wrong audience"],
+    [{ exp: 1 }, "expired"],
+    [{ email: "someone@else.com" }, "not allowed"],
+    [{ email: undefined }, "not allowed"],
+  ])("refuses %o", async (claims, msg) => {
+    await expect(verifyAccessJwt(await token(claims), check())).rejects.toThrow(msg);
+  });
+
+  it("refuses no token, other algorithms, unknown keys and tampering", async () => {
+    await expect(verifyAccessJwt(null, check())).rejects.toThrow("no Access token");
+    await expect(verifyAccessJwt(await token({}, { alg: "HS256", kid: "k1" }), check())).rejects.toThrow("algorithm");
+    await expect(verifyAccessJwt(await token({}, { alg: "RS256", kid: "k9" }), check())).rejects.toThrow("unknown key");
+    const [h, , s] = (await token({})).split(".");
+    const forged = `${h}.${b64url(JSON.stringify({ iss: `https://${TEAM}`, aud: [AUD], email: "me@example.com", exp: 9e9 }))}.${s}`;
+    await expect(verifyAccessJwt(forged, check())).rejects.toThrow("bad signature");
+  });
+});
+
+describe("worker", () => {
+  const env = {
+    ASSETS: { fetch: async () => new Response("x") } as unknown as Fetcher,
+    GRAPH_KV: { get: async () => null } as unknown as KVNamespace,
+    ACCESS_TEAM_DOMAIN: TEAM,
+    ACCESS_AUD: AUD,
+    ALLOWED_EMAILS: "me@example.com",
+  } as Env;
+
+  it("refuses requests without an Access token, with security headers", async () => {
+    const res = await worker.fetch(new Request("https://galaxy.example.com/graph.json"), env);
+    expect(res.status).toBe(403);
+    expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+});

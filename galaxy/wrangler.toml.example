@@ -1,0 +1,29 @@
+# Copy to wrangler.toml (git-ignored here; keep the real one in your private instance repo).
+# IDs and your domain go here, secrets never do (this Worker needs none).
+name = "brain-galaxy"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+# Only the custom domain, which sits behind Cloudflare Access. No workers.dev URL, no
+# preview URLs: those would skip Access (the Worker still refuses them, but why offer them).
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "galaxy.example.com", custom_domain = true }]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# Every request goes through the Worker first, so the Access check covers the page too.
+run_worker_first = true
+
+[vars]
+ACCESS_TEAM_DOMAIN = "myteam.cloudflareaccess.com"
+ACCESS_AUD = "<AUD tag of the galaxy Access application>"
+ALLOWED_EMAILS = "you@example.com"
+
+# The same namespace the brain-mcp Worker writes as GRAPH_KV.
+[[kv_namespaces]]
+binding = "GRAPH_KV"
+id = "<graph kv namespace id>"
+
+[observability]
+enabled = true

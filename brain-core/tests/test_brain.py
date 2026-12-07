@@ -143,9 +143,46 @@ def test_export_graph(brain, settings):
     data = json.loads(settings.graph_path.read_text(encoding="utf-8"))
     assert info["nodes"] == len(data["nodes"]) > 0
     assert {"source": "index.md", "target": "wiki/concepts/sqlite.md"} in data["links"]
-    node = data["nodes"][0]
-    assert set(node) == {"id", "title", "type", "community", "degree", "pagerank"}
+    nodes = {n["id"]: n for n in data["nodes"]}
+    assert {"id", "title", "type", "community", "degree", "pagerank", "betweenness", "created"} <= set(
+        nodes["index.md"])
     assert not any(link["target"].endswith("not-a-link") for link in data["links"])
+    # index.md links the two halves of the toy vault, so it is the bridge.
+    assert max(data["nodes"], key=lambda n: n["betweenness"])["id"] in {"index.md", "wiki/concepts/sqlite.md"}
+    assert nodes["raw/inbox/2026-12-06-web.md"]["created"] == "2026-12-06"
+    sem = [n["semantic"] for n in data["nodes"] if "semantic" in n]
+    assert sem and all(len(p) == 3 and all(-1 <= x <= 1 for x in p) for p in sem)
+    sizes = [c["size"] for c in data["communities"]]
+    assert sizes == sorted(sizes, reverse=True) and sum(sizes) == len(data["nodes"])
+    assert all(c["top"][0] in nodes for c in data["communities"])
+
+
+def test_created_from_frontmatter_or_file_name():
+    assert parse_note("wiki/a.md", "---\ncreated: 2025-03-04\n---\nx").created == "2025-03-04"
+    assert parse_note("journal/2026-01-02.md", "plain").created == "2026-01-02"
+    assert parse_note("wiki/b.md", "plain").created == ""
+
+
+def test_old_index_gets_created_without_reembedding(brain, settings):
+    brain.sync(force=True)
+    db = brain.store.db
+    embedded = db.execute("SELECT count(*) FROM notes WHERE embedded=1").fetchone()[0]
+    assert embedded > 0
+    # Simulate an index from before 0.4.0: no created column.
+    db.execute("ALTER TABLE notes DROP COLUMN created")
+    db.commit()
+    brain.store.close()
+    from brain_core.service import Brain
+    from .conftest import FakeEmbedder
+    again = Brain(settings, embedder=FakeEmbedder())
+    try:
+        again.sync(force=True)
+        row = again.store.note("raw/inbox/2026-12-06-web.md")
+        assert row["created"] == "2026-12-06"
+        assert again.store.get_meta("backfill_created") is None
+        assert again.store.db.execute("SELECT count(*) FROM notes WHERE embedded=1").fetchone()[0] == embedded
+    finally:
+        again.store.close()
 
 
 # ---------------------------------------------------------------- writes

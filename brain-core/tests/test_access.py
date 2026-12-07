@@ -143,3 +143,11 @@ def test_mirror_pages_through_every_note(client, keys):
     assert sorted(seen) == paths and len(set(seen)) == len(seen)
     notes = client.get("/api/mirror", headers=h, params={"limit": 200}).json()["notes"]
     assert any(n["path"].startswith("raw/") and not n["trusted"] for n in notes)
+
+
+def test_graph_route(client, keys):
+    assert client.get("/api/graph").status_code in (401, 403)
+    data = client.get("/api/graph", headers=auth(keys[0])).json()
+    assert data["version"] == 2 and data["nodes"] and data["communities"]
+    # Titles and analyses only: no note text leaves home through this route.
+    assert not any("content" in n or "text" in n for n in data["nodes"])

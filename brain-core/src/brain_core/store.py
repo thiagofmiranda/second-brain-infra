@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS notes(
     path TEXT PRIMARY KEY,
     title TEXT, description TEXT, type TEXT, tags TEXT, aliases TEXT,
     trusted INTEGER, mtime REAL, size INTEGER, hash TEXT,
-    embedded INTEGER NOT NULL DEFAULT 0
+    embedded INTEGER NOT NULL DEFAULT 0, created TEXT
 );
 CREATE TABLE IF NOT EXISTS chunks(
     id INTEGER PRIMARY KEY, path TEXT NOT NULL, ord INTEGER, heading TEXT, text TEXT
@@ -51,7 +51,18 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        self._migrate()
         self.vec_available = _load_vec(self.db)
+
+    def _migrate(self) -> None:
+        columns = {r[1] for r in self.db.execute("PRAGMA table_info(notes)")}
+        if "created" not in columns:  # index built before 0.4.0
+            self.db.execute("ALTER TABLE notes ADD COLUMN created TEXT")
+            self.set_meta("backfill_created", "1")  # the next sync fills it without re-embedding
+            self.db.commit()
+
+    def set_created(self, path: str, created: str) -> None:
+        self.db.execute("UPDATE notes SET created=? WHERE path=?", (created, path))
 
     def close(self) -> None:
         self.db.close()
@@ -115,12 +126,12 @@ class Store:
     def upsert_note(self, note: Note, mtime: float, size: int, digest: str) -> None:
         self.delete_note(note.path)
         self.db.execute(
-            "INSERT INTO notes(path, title, description, type, tags, aliases, trusted, mtime, size, hash, embedded)"
-            " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+            "INSERT INTO notes(path, title, description, type, tags, aliases, trusted, mtime, size, hash,"
+            " embedded, created) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
             (
                 note.path, note.title, note.description, note.type,
                 json.dumps(note.tags, ensure_ascii=False), json.dumps(note.aliases, ensure_ascii=False),
-                int(note.trusted), mtime, size, digest,
+                int(note.trusted), mtime, size, digest, note.created,
             ),
         )
         for i, chunk in enumerate(note.chunks):

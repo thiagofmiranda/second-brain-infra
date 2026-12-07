@@ -1,9 +1,10 @@
 import type { Env } from "./env";
-import { callHome, HomeOffline } from "./home";
+import { callHome, callHomeRaw, HomeOffline } from "./home";
 
 const PAGE = 25; // notes per request: keeps JSON parsing well inside the free plan's CPU budget
 const PAGES_PER_RUN = 4;
 const PRUNE_EVERY_MS = 6 * 3600 * 1000;
+const GRAPH_EVERY_MS = 3600 * 1000;
 
 interface MirrorPage {
   notes: { path: string; title: string; description: string; trusted: boolean; mtime: number; content: string }[];
@@ -85,13 +86,28 @@ export async function pruneNotes(env: Env, force = false): Promise<number> {
   return gone.length;
 }
 
+/**
+ * Copies graph.json from home into GRAPH_KV, at most once per `everyMs`. The galaxy Worker
+ * reads it from there, so it keeps working while home is offline and never sees note text.
+ */
+export async function refreshGraph(env: Env, everyMs = GRAPH_EVERY_MS): Promise<boolean> {
+  if (!env.GRAPH_KV) return false;
+  const last = Number((await env.GRAPH_KV.get("graph_at")) ?? 0);
+  if (Date.now() - last < everyMs) return false;
+  const res = await callHomeRaw(env, "/api/graph");
+  await env.GRAPH_KV.put("graph.json", res);
+  await env.GRAPH_KV.put("graph_at", String(Date.now()));
+  return true;
+}
+
 /** Cron entry point: deliver the queue first, then refresh the mirror. Quiet if home is offline. */
 export async function scheduled(env: Env): Promise<void> {
   try {
     const delivered = await deliverCaptures(env);
     const copied = await pullNotes(env);
     const pruned = await pruneNotes(env);
-    console.log(JSON.stringify({ job: "mirror", delivered, copied, pruned }));
+    const graph = await refreshGraph(env);
+    console.log(JSON.stringify({ job: "mirror", delivered, copied, pruned, graph }));
   } catch (e) {
     if (e instanceof HomeOffline) {
       console.log(JSON.stringify({ job: "mirror", home: "offline", reason: e.message }));

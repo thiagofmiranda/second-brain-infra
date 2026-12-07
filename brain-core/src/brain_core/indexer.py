@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .embed import Embedder
-from .notes import parse_note
+from .notes import created_date, parse_note, split_frontmatter
 from .store import Store
 
 IGNORED_DIRS = {".obsidian", ".claude", ".git", ".trash", "templates", "node_modules", "docs", "scripts"}
@@ -74,6 +74,8 @@ def sync(store: Store, vault: Path, embedder: Embedder | None = None) -> SyncSta
         text = data.decode("utf-8", errors="replace")
         store.upsert_note(parse_note(path, text), mtime, size, digest)
         stats.indexed += 1
+    if store.get_meta("backfill_created"):
+        _backfill_created(store, vault, files)
     store.commit()
 
     if embedder is not None and store.vec_available:
@@ -85,6 +87,17 @@ def sync(store: Store, vault: Path, embedder: Embedder | None = None) -> SyncSta
 
     stats.seconds = round(time.perf_counter() - start, 3)
     return stats
+
+
+def _backfill_created(store: Store, vault: Path, files: dict) -> None:
+    """Fills the `created` column of an index made before it existed."""
+    for path in files:
+        try:
+            fm, _ = split_frontmatter((vault / path).read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        store.set_created(path, created_date(path, fm))
+    store.db.execute("DELETE FROM meta WHERE key='backfill_created'")
 
 
 def embed_pending(store: Store, embedder: Embedder) -> int:

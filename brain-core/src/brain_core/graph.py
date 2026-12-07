@@ -97,41 +97,92 @@ def neighbors(store: Store, ref: str, k: int = 5) -> dict:
     }
 
 
-def export_graph(store: Store, out_path: str | Path | None = None, per_note: int = 3) -> dict:
-    """graph.json for the galaxy: nodes with community, degree and PageRank; links; suggestions."""
+def semantic_layout(vectors: dict[str, np.ndarray], dims: int = 3) -> dict[str, list[float]]:
+    """Notes placed by meaning: the first principal components of the note vectors, in [-1, 1].
+
+    PCA keeps the dependency list short; it shows the broad themes, not fine clusters.
+    """
+    paths = sorted(vectors)
+    if len(paths) < 3:
+        return {}
+    matrix = np.stack([vectors[p] for p in paths]).astype(np.float64)
+    matrix -= matrix.mean(axis=0)
+    _, _, vt = np.linalg.svd(matrix, full_matrices=False)
+    coords = matrix @ vt[:dims].T
+    scale = np.abs(coords).max(axis=0)
+    coords = coords / np.where(scale > 0, scale, 1)
+    if coords.shape[1] < dims:
+        coords = np.pad(coords, ((0, 0), (0, dims - coords.shape[1])))
+    return {p: [round(float(x), 4) for x in row] for p, row in zip(paths, coords)}
+
+
+def build_graph_data(store: Store, per_note: int = 3) -> dict:
+    """Everything the galaxy shows: nodes with community, degree, PageRank, betweenness,
+    creation day and semantic position; links; suggested links; community summaries."""
     g = build_graph(store)
     undirected = g.to_undirected()
-    communities = nx.community.louvain_communities(undirected, seed=42) if g.number_of_nodes() else []
+    n = g.number_of_nodes()
+    communities = nx.community.louvain_communities(undirected, seed=42) if n else []
+    communities = sorted(communities, key=len, reverse=True)
     community_of = {node: i for i, members in enumerate(communities) for node in members}
-    pagerank = nx.pagerank(g) if g.number_of_nodes() else {}
+    pagerank = nx.pagerank(g) if n else {}
+    # Notes that sit on many shortest paths join otherwise separate parts of the vault.
+    sample = min(n, 300) if n > 1500 else None
+    betweenness = nx.betweenness_centrality(undirected, k=sample, seed=42) if n else {}
+    created = {r["path"]: r["created"] or "" for r in store.all_notes()}
 
-    paths, sims = _similarities(note_vectors(store))
+    vectors = note_vectors(store)
+    layout = semantic_layout(vectors)
+    paths, sims = _similarities(vectors)
     suggested: dict[tuple[str, str], float] = {}
     for p in paths:
         for other, score in suggestions_for(p, g, paths, sims, k=per_note):
             key = tuple(sorted((p, other)))
             suggested[key] = max(score, suggested.get(key, 0.0))
 
-    data = {
+    nodes = []
+    for node, a in sorted(g.nodes(data=True)):
+        item = {
+            "id": node,
+            "title": a.get("title", node),
+            "type": a.get("type", ""),
+            "community": community_of.get(node, -1),
+            "degree": undirected.degree(node),
+            "pagerank": round(pagerank.get(node, 0.0), 5),
+            "betweenness": round(betweenness.get(node, 0.0), 5),
+            "created": created.get(node, ""),
+        }
+        if node in layout:
+            item["semantic"] = layout[node]
+        nodes.append(item)
+
+    summaries = []
+    for i, members in enumerate(communities):
+        top = sorted(members, key=lambda m: -pagerank.get(m, 0.0))[:5]
+        summaries.append({
+            "id": i,
+            "label": g.nodes[top[0]].get("title", top[0]),
+            "size": len(members),
+            "top": top,
+        })
+
+    return {
+        "version": 2,
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "nodes": [
-            {
-                "id": n,
-                "title": a.get("title", n),
-                "type": a.get("type", ""),
-                "community": community_of.get(n, -1),
-                "degree": undirected.degree(n),
-                "pagerank": round(pagerank.get(n, 0.0), 5),
-            }
-            for n, a in sorted(g.nodes(data=True))
-        ],
+        "nodes": nodes,
         "links": [{"source": s, "target": t} for s, t in sorted(g.edges())],
         "suggested": [
             {"source": s, "target": t, "score": v} for (s, t), v in sorted(suggested.items())
         ],
+        "communities": summaries,
     }
+
+
+def export_graph(store: Store, out_path: str | Path | None = None, per_note: int = 3) -> dict:
+    """Writes graph.json (if `out_path`) and returns its data."""
+    data = build_graph_data(store, per_note=per_note)
     if out_path:
         out = Path(out_path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        out.write_bytes(json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8"))
     return data

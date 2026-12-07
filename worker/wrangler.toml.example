@@ -25,6 +25,11 @@ HOME_TIMEOUT_MS = "10000"
 binding = "OAUTH_KV"
 id = "<kv namespace id>"
 
+# Optional: graph.json for the galaxy Worker (galaxy/), refreshed hourly by the cron.
+# [[kv_namespaces]]
+# binding = "GRAPH_KV"
+# id = "<graph kv namespace id>"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "brain-mirror"

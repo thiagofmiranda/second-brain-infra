@@ -10,11 +10,23 @@ export class HomeError extends Error {}
  * Calls brain-core's JSON API through the tunnel. Cloudflare Access checks the
  * service token at the edge; brain-core checks the resulting JWT again.
  */
-export async function callHome<T = unknown>(
-  env: Env,
-  path: string,
-  init: { method?: "GET" | "POST"; body?: unknown; query?: Record<string, string> } = {},
-): Promise<T> {
+type CallInit = { method?: "GET" | "POST"; body?: unknown; query?: Record<string, string> };
+
+export async function callHome<T = unknown>(env: Env, path: string, init: CallInit = {}): Promise<T> {
+  const res = await fetchHome(env, path, init);
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new HomeError(data.error ?? `home answered ${res.status}`);
+  return data as T;
+}
+
+/** Same as callHome, but returns the body as text without parsing it (large JSON stays cheap). */
+export async function callHomeRaw(env: Env, path: string, init: CallInit = {}): Promise<string> {
+  const res = await fetchHome(env, path, init);
+  if (!res.ok) throw new HomeError(`home answered ${res.status}`);
+  return res.text();
+}
+
+async function fetchHome(env: Env, path: string, init: CallInit): Promise<Response> {
   const url = new URL(path, env.HOME_URL);
   for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
   const timeout = Number(env.HOME_TIMEOUT_MS ?? 10000);
@@ -38,9 +50,7 @@ export async function callHome<T = unknown>(
   if (res.status >= 500 || res.status === 401 || res.status === 403) {
     throw new HomeOffline(`home answered ${res.status}`);
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new HomeError(data.error ?? `home answered ${res.status}`);
-  return data as T;
+  return res;
 }
 
 /** Runs one of the six tools at home and returns its `result`. */

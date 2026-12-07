@@ -1,0 +1,7 @@
+node_modules/
+public/vendor/
+wrangler.toml
+.wrangler/
+# a real graph.json holds private note titles: never commit one
+graph.json
+public/graph.json

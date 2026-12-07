@@ -88,8 +88,15 @@ class Brain:
         with self._logged("checkpoint", project=project, summary=f"<{len(summary)} chars>"):
             return vault.write_checkpoint(self.settings.vault, project, summary, self.settings.auto_commit)
 
+    def graph_data(self) -> dict:
+        """The graph.json content, from a fresh index."""
+        self.sync(force=True)
+        with self._lock:
+            return graph.build_graph_data(self.store)
+
     def export_graph(self) -> dict:
         self.sync(force=True)
-        data = graph.export_graph(self.store, self.settings.graph_path)
+        with self._lock:
+            data = graph.export_graph(self.store, self.settings.graph_path)
         return {"path": str(self.settings.graph_path), "nodes": len(data["nodes"]),
                 "links": len(data["links"]), "suggested": len(data["suggested"])}

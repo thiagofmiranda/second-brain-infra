@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Galaxy</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="loading">Loading the galaxy…</div>
+
+  <header id="top">
+    <div class="search">
+      <input id="search" type="search" placeholder="Find a note" autocomplete="off" aria-label="Find a note">
+      <ul id="results" role="listbox"></ul>
+    </div>
+    <div class="buttons">
+      <button id="view" title="Switch between the link map and the meaning map">View: links</button>
+      <button id="suggest" aria-pressed="false" title="Show notes close in meaning that have no link">Suggestions</button>
+      <button id="tour" aria-pressed="false" title="Fly through the nebulae">Tour</button>
+      <button id="panel-toggle" aria-pressed="true" title="Analysis panel">Analysis</button>
+    </div>
+  </header>
+
+  <aside id="analysis">
+    <section>
+      <h2>Overview</h2>
+      <p id="overview"></p>
+    </section>
+    <section>
+      <h2>Nebulae <small>(communities)</small></h2>
+      <ol id="communities"></ol>
+    </section>
+    <section>
+      <h2>Bridges <small>(join separate parts)</small></h2>
+      <ol id="bridges"></ol>
+    </section>
+    <section>
+      <h2>Links × meaning</h2>
+      <h3>Close in meaning, no link</h3>
+      <ol id="suggested"></ol>
+      <h3>Linked, far in meaning</h3>
+      <ol id="surprising"></ol>
+    </section>
+    <section>
+      <h2>Loose notes</h2>
+      <p id="orphans"></p>
+    </section>
+  </aside>
+
+  <aside id="note" hidden>
+    <button id="note-close" aria-label="Close">×</button>
+    <p class="kicker" id="note-type"></p>
+    <h2 id="note-title"></h2>
+    <p class="path" id="note-path"></p>
+    <dl id="note-stats"></dl>
+    <h3>Linked notes</h3>
+    <ul id="note-links"></ul>
+  </aside>
+
+  <footer id="timeline">
+    <button id="play" aria-label="Play the growth of the vault">▶</button>
+    <div class="track">
+      <canvas id="growth" height="40"></canvas>
+      <input id="day" type="range" min="0" max="0" value="0" aria-label="Show the vault as it was on this day">
+    </div>
+    <span id="day-label"></span>
+  </footer>
+
+  <div id="label" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

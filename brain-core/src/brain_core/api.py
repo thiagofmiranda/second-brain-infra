@@ -7,6 +7,7 @@ that passed Cloudflare Access with the Worker's service token reach it.
     POST /api/search|read|neighbors|facts|capture|checkpoint   the six tools
     GET  /api/mirror?after=&limit=   changed notes for the D1 mirror, oldest first
     GET  /api/paths                  every indexed note path (to drop deleted ones)
+    GET  /api/graph                  graph.json for the galaxy (titles, links, analyses; no note text)
 """
 
 from __future__ import annotations
@@ -124,6 +125,12 @@ def routes(brain: Brain, read_only: bool = False) -> list[Route]:
             rows = brain.store.db.execute("SELECT path FROM notes ORDER BY path").fetchall()
         return JSONResponse({"paths": [r["path"] for r in rows]})
 
+    async def graph_json(request: Request) -> JSONResponse:
+        return JSONResponse(await run_in_threadpool(brain.graph_data))
+
+    async def graph_json(request: Request) -> JSONResponse:
+        return JSONResponse(await run_in_threadpool(brain.graph_data))
+
     tools = {"search": search, "read": read, "neighbors": neighbors, "facts": facts}
     if not read_only:
         tools |= {"capture": capture, "checkpoint": checkpoint}
@@ -131,5 +138,6 @@ def routes(brain: Brain, read_only: bool = False) -> list[Route]:
         Route("/api/health", health, methods=["GET"]),
         Route("/api/mirror", mirror, methods=["GET"]),
         Route("/api/paths", paths, methods=["GET"]),
+        Route("/api/graph", graph_json, methods=["GET"]),
         *[Route(f"/api/{name}", tool(fn), methods=["POST"]) for name, fn in tools.items()],
     ]

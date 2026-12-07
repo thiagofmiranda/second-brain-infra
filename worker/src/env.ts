@@ -5,6 +5,7 @@ export interface Env {
   // Bindings
   OAUTH_KV: KVNamespace; // OAuth clients, grants, tokens and login state
   DB: D1Database; // mirror of the vault + capture queue (schema.sql)
+  GRAPH_KV?: KVNamespace; // optional: latest graph.json for the galaxy Worker, refreshed hourly
   OAUTH_PROVIDER: OAuthHelpers; // injected by OAuthProvider
 
   // Plain settings (wrangler.toml [vars])

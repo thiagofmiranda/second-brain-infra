@@ -14,6 +14,7 @@ CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FENCE = re.compile(r"^\s*(```|~~~)")
 FACT = re.compile(r"^\s*[-*]\s+(\d{4}-\d{2}-\d{2})\s*:\s*(.+?)\s*$")
+DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 
 @dataclass
@@ -34,6 +35,7 @@ class Note:
     links: list[str] = field(default_factory=list)
     chunks: list[Chunk] = field(default_factory=list)
     facts: list[tuple[str, str]] = field(default_factory=list)
+    created: str = ""  # YYYY-MM-DD or empty
 
     @property
     def stem(self) -> str:
@@ -74,6 +76,18 @@ def _as_list(value) -> list[str]:
     if isinstance(value, list):
         return [v for v in value if v]
     return [value] if value else []
+
+
+def created_date(rel_path: str, fm: dict) -> str:
+    """Creation day: frontmatter `created`, else a date in the file name, else empty.
+
+    File times are useless here: a git clone stamps every file with the clone time.
+    """
+    for value in (fm.get("created"), PurePosixPath(rel_path).stem):
+        m = DATE.search(value) if isinstance(value, str) else None
+        if m:
+            return m.group(1)
+    return ""
 
 
 def extract_links(body: str) -> list[str]:
@@ -153,6 +167,7 @@ def parse_note(rel_path: str, text: str) -> Note:
         aliases=_as_list(fm.get("aliases")),
         trusted=trusted,
         links=extract_links(body),
+        created=created_date(rel_path, fm),
     )
 
     for heading_path, lines in sections:
