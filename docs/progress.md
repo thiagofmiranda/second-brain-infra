@@ -10,6 +10,8 @@
   graph in KV right away. Offline: unavailable. Type-check clean, 13 tests passing.
 - Thiago approved push and deploy; the vault's CLAUDE.md rule now says to delete only when he
   asks for a specific note, with this tool.
+- v0.5.0 tagged and pushed; brain-core deployed at home (`tools/list` shows `delete`),
+  brain-mcp redeployed.
 
 ## 2026-12-07: galaxy settings panel and note text
 
