@@ -12,8 +12,9 @@
 - Fixes found while previewing: preview server path check on Windows, camera overview on view
   switch, softer nebulae and links, bridges list skips journal/inbox/sessions.
 
-**Next step**: Thiago's first login (MFA enrolment) and feedback on the look; UMAP later if PCA
-is not enough.
+- First login worked after enabling the App Launcher (MFA enrolment lives on its Account page).
+
+**Next step**: feedback on the look; UMAP later if PCA is not enough. Phase 6 after that.
 
 ## 2026-12-06: galaxy (phase 5, local only, not pushed)
 

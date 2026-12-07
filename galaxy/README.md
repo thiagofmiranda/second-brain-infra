@@ -47,7 +47,9 @@ npm test                       # layout and analysis (node:test), Access check (
 
 1. Create a KV namespace and bind it as `GRAPH_KV` in both this Worker and brain-mcp
    (see `worker/wrangler.toml.example`).
-2. Create an Access self-hosted application for `galaxy.<domain>` allowing only your e-mail;
-   copy its AUD tag.
+2. Create an Access self-hosted application (Public DNS) for `galaxy.<domain>` allowing only
+   your e-mail; copy its AUD tag. For MFA, turn on Access's own MFA methods in Access settings
+   and pick "Customize MFA settings" on this app. MFA devices are enrolled on the App Launcher's
+   Account page, so the App Launcher needs a policy too (the same e-mail-only policy works).
 3. `cp wrangler.toml.example wrangler.toml`, fill in the domain, team, AUD and KV id
    (keep the real file in your private instance repo), then `npm run deploy`.
