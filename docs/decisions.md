@@ -2,14 +2,14 @@
 
 Short records of choices and why, newest first.
 
-## 2026-12-07: note text in the galaxy from the D1 mirror (proposed)
+## 2026-12-07: note text in the galaxy from the D1 mirror
 
 Showing a note's text on click breaks "graph only" in the galaxy. Options: read the D1 mirror
 that brain-mcp already keeps (plain text, for the offline fallback); fetch from home through the
 tunnel (needs a service token in the galaxy and fails with home offline); or copy text into KV
 (a third copy, heavy graph.json). The D1 binding adds no new copy and no secret, and stays
 behind Access with MFA, which is stricter than the connector's login. The page builds DOM text
-only, flags `raw/` notes and gets `no-store` answers. Status: proposed, waiting for Thiago's go.
+only, flags `raw/` notes and gets `no-store` answers. Approved by Thiago and deployed.
 
 ## 2026-12-07: galaxy on a Worker with static assets, graph through KV
 
